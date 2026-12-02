@@ -1,0 +1,21 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:background="#090B21">
+    <ImageView android:id="@+id/solar_image" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:scaleType="fitXY"
+        android:src="@drawable/cosmos_preview" android:importantForAccessibility="no"/>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="top|start" android:layout_margin="6dp"
+        android:orientation="vertical" android:background="#E810142D"
+        android:paddingStart="6dp" android:paddingEnd="6dp"
+        android:paddingTop="3dp" android:paddingBottom="3dp">
+        <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:format12Hour="HH:mm" android:format24Hour="HH:mm"
+            android:includeFontPadding="false" android:fontFamily="@font/cosmos_pixel"
+            android:textSize="22sp" android:textColor="#FFF3C7"/>
+        <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:format12Hour="MM/dd EEE" android:format24Hour="MM/dd EEE"
+            android:includeFontPadding="false" android:fontFamily="@font/cosmos_pixel"
+            android:textSize="12sp" android:textColor="#C4D4FF"/>
+    </LinearLayout>
+</FrameLayout>

@@ -1,0 +1,52 @@
+package com.pocketcosmos.app
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class SettingsTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    @Test fun persistsSettingsAndKeepsTimeWhileClosed() = runTest {
+        val file = folder.root.resolve("cosmos.preferences_pb")
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val firstJob = SupervisorJob()
+        val nextJob = SupervisorJob()
+        var now = 10_000L
+        try {
+            val original = SettingsStore(
+                PreferenceDataStoreFactory.create(scope = CoroutineScope(dispatcher + firstJob)) { file }
+            ) { now }
+            original.initialize()
+            assertEquals(10_000, original.settings.first().timeline.speed)
+            assertEquals(30, original.settings.first().intervalMinutes)
+            now += 2_000L
+            original.setSpeed(1_000)
+            original.setInterval(360)
+            val saved = original.settings.first()
+            firstJob.cancelAndJoin()
+
+            now += 60_000L
+            val reopened = SettingsStore(
+                PreferenceDataStoreFactory.create(scope = CoroutineScope(dispatcher + nextJob)) { file }
+            ) { now }
+            reopened.initialize()
+            val restored = reopened.settings.first()
+            assertEquals(saved, restored)
+            assertEquals(360, restored.intervalMinutes)
+            assertEquals(1000, restored.timeline.speed)
+            assertEquals(80_000_000.0, restored.timeline.at(now), 0.0)
+        } finally {
+            firstJob.cancelAndJoin()
+            nextJob.cancelAndJoin()
+        }
+    }
+}
