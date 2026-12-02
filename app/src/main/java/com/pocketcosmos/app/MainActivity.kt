@@ -1,10 +1,14 @@
 package com.pocketcosmos.app
 
 import android.os.Bundle
+import android.os.SystemClock
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -31,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -50,6 +55,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -57,7 +63,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.withResumed
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 private val cosmosColors = darkColorScheme(
@@ -69,6 +79,8 @@ private val cosmosColors = darkColorScheme(
 private val pixel = FontFamily(Font(R.font.cosmos_pixel))
 
 class MainActivity : ComponentActivity() {
+    private var pendingTrack: Job? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -76,6 +88,28 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by repository.settings.collectAsStateWithLifecycle(initialValue = null)
             var error by remember { mutableStateOf<String?>(null) }
+            val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) {
+                    pendingTrack?.cancel()
+                    pendingTrack = lifecycleScope.launch {
+                        val title = withContext(Dispatchers.IO) {
+                            try {
+                                contentResolver.query(
+                                    uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+                                )
+                                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                            } catch (_: RuntimeException) {
+                                null
+                            }
+                        }
+                        lifecycle.withResumed {
+                            MusicPlayback.play(
+                                this@MainActivity, uri, title?.takeIf { it.isNotBlank() } ?: "選択した曲"
+                            )
+                        }
+                    }
+                }
+            }
 
             fun update(action: suspend () -> Unit) {
                 lifecycleScope.launch {
@@ -114,7 +148,12 @@ class MainActivity : ComponentActivity() {
                                     current,
                                     onSpeed = { speed -> update { repository.setSpeed(speed) } },
                                     onPause = { update { repository.togglePaused() } },
-                                    onInterval = { minutes -> update { repository.setInterval(minutes) } }
+                                    onInterval = { minutes -> update { repository.setInterval(minutes) } },
+                                    onChooseTrack = { audioPicker.launch(arrayOf("audio/*")) },
+                                    onStopMusic = {
+                                        pendingTrack?.cancel()
+                                        MusicPlayback.stop(this@MainActivity)
+                                    }
                                 )
                             }
                         }
@@ -128,31 +167,41 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Simulator(
-    settings: CosmosSettings, onSpeed: (Int) -> Unit, onPause: () -> Unit, onInterval: (Int) -> Unit
+    settings: CosmosSettings,
+    onSpeed: (Int) -> Unit,
+    onPause: () -> Unit,
+    onInterval: (Int) -> Unit,
+    onChooseTrack: () -> Unit,
+    onStopMusic: () -> Unit
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf(Planet.EARTH) }
+    val music = MusicOrbit.state.collectAsStateWithLifecycle()
+    val musicActive by remember(music) { derivedStateOf { music.value.active } }
     if (showSettings) {
         TextButton(onClick = { showSettings = false }) { Text("シミュレーターへ戻る") }
         BackHandler { showSettings = false }
         Text("ウィジェット設定", style = MaterialTheme.typography.titleLarge)
-        Text("惑星画像の更新間隔")
+        Text("通常時の惑星画像の更新間隔")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             INTERVALS.forEach { minutes ->
                 val label = if (minutes < 60) "${minutes}分" else "${minutes / 60}時間"
                 FilterChip(settings.intervalMinutes == minutes, { onInterval(minutes) }, { Text(label) })
             }
         }
-        Text("画像の更新は省電力制御で遅れる場合があります。時刻と日付はホーム画面で自動更新されます。")
+        Text("音楽の再生中は、ウィジェットの惑星が短い間隔で動きます。通常時は省電力制御により更新が遅れる場合があります。")
         return
     }
 
-    PlanetCanvas(settings.timeline, selected) { selected = it }
+    PlanetCanvas(settings, music, selected) { selected = it }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Button(onClick = onPause) { Text(if (settings.timeline.paused) "再開" else "一時停止") }
+        Button(onClick = onPause, enabled = !musicActive) {
+            Text(if (settings.timeline.paused) "再開" else "一時停止")
+        }
         TextButton(onClick = { showSettings = true }) { Text("ウィジェット設定") }
     }
-    Text("公転速度", style = MaterialTheme.typography.titleMedium)
+    MusicControls(onChooseTrack, onStopMusic)
+    Text("通常時の公転速度", style = MaterialTheme.typography.titleMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SPEEDS.zip(listOf("1", "1,000", "10,000", "100,000")).forEach { (speed, label) ->
             FilterChip(settings.timeline.speed == speed, { onSpeed(speed) }, { Text("${label}倍") })
@@ -177,20 +226,69 @@ private fun Simulator(
 }
 
 @Composable
-private fun PlanetCanvas(timeline: Timeline, selected: Planet, onSelect: (Planet) -> Unit) {
+private fun MusicControls(onChooseTrack: () -> Unit, onStopMusic: () -> Unit) {
+    val playback = MusicPlayback.state.collectAsStateWithLifecycle()
+    val details by remember(playback) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            with(playback.value) { Triple(playing, title, error) }
+        }
+    }
+    val (playing, title, error) = details
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("音楽と同期", style = MaterialTheme.typography.titleMedium)
+            if (title == null) {
+                Text("端末内の曲を再生すると、ビートに合わせて惑星の公転速度が変わります。")
+            } else {
+                Text(
+                    if (playing) "再生中　$title" else "準備中　$title",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onChooseTrack) { Text(if (title == null) "曲を選ぶ" else "曲を変更") }
+                if (title != null) TextButton(onClick = onStopMusic) { Text("音楽を停止") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanetCanvas(
+    settings: CosmosSettings,
+    music: State<MusicOrbitSnapshot>,
+    selected: Planet,
+    onSelect: (Planet) -> Unit
+) {
     val owner = LocalLifecycleOwner.current
     val scene = remember { SolarScene(SceneSize.Simulator) }
     var frameTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val sequence by rememberUpdatedState(timeline)
-    val positions by remember(scene) {
-        derivedStateOf(structuralEqualityPolicy()) { scene.positions(sequence.at(frameTime)) }
+    var musicFrameTime by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    val currentSettings by rememberUpdatedState(settings)
+    val orbitTime by remember(music) {
+        derivedStateOf { currentSettings.orbitTime(frameTime, music.value.offsetAt(musicFrameTime)) }
+    }
+    val positions by remember(scene, music) {
+        derivedStateOf(structuralEqualityPolicy()) { scene.positions(orbitTime) }
     }
     val select by rememberUpdatedState(onSelect)
-    LaunchedEffect(owner, timeline) {
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+    val musicActive by remember(music) { derivedStateOf { music.value.active } }
+    val animate = !settings.timeline.paused || musicActive
+    LaunchedEffect(owner, animate) {
+        fun updateFrameTimes() {
             frameTime = System.currentTimeMillis()
-            if (!timeline.paused) {
-                while (true) withFrameNanos { frameTime = System.currentTimeMillis() }
+            musicFrameTime = SystemClock.elapsedRealtime()
+        }
+
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            updateFrameTimes()
+            if (animate) {
+                while (true) withFrameNanos { updateFrameTimes() }
             }
         }
     }
@@ -200,12 +298,12 @@ private fun PlanetCanvas(timeline: Timeline, selected: Planet, onSelect: (Planet
             .aspectRatio(scene.size.width.toFloat() / scene.size.height)
             .background(cosmosColors.surface)
             .semantics { contentDescription = "太陽と8惑星の軌道図" }
-            .pointerInput(scene) {
+            .pointerInput(scene, music) {
                 detectTapGestures { offset ->
                     scene.hit(
                         offset.x * scene.size.width / size.width,
                         offset.y * scene.size.height / size.height,
-                        sequence.at(frameTime)
+                        orbitTime
                     )?.let(select)
                 }
             }

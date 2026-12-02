@@ -2,6 +2,7 @@ package com.pocketcosmos.app
 
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 
 internal const val DAY_MS = 86_400_000.0
@@ -51,6 +52,20 @@ internal object CircularOrbit : Orbit {
 internal fun angle(planet: Planet, simulatedMillis: Double): Double {
     val turns = (simulatedMillis % planet.periodMillis) / planet.periodMillis + planet.initialPhase
     return ((turns % 1 + 1) % 1) * 2 * PI
+}
+
+// Music compresses the range of orbital periods so the outer planets also move visibly.
+private val musicPeriods = Planet.entries.map { planet ->
+    val mercury = Planet.MERCURY.periodMillis
+    mercury * (planet.periodMillis / mercury).pow(.22)
+}
+
+internal data class OrbitTime(val simulatedMillis: Double, val musicMillis: Double) {
+    fun angleFor(planet: Planet): Double {
+        val period = musicPeriods[planet.ordinal]
+        val shift = (musicMillis % period) / period * 2 * PI
+        return (angle(planet, simulatedMillis) + shift) % (2 * PI)
+    }
 }
 
 internal data class SceneSize(val width: Int, val height: Int) {

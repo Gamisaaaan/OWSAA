@@ -61,9 +61,9 @@ internal class SolarScene(
             (centerY + point.y * outerY * fraction).roundToInt()
     }
 
-    fun hit(x: Float, y: Float, time: Double): Planet? =
+    fun hit(x: Float, y: Float, time: OrbitTime): Planet? =
         Planet.entries.map { planet ->
-            val (px, py) = position(planet, angle(planet, time))
+            val (px, py) = position(planet, time.angleFor(planet))
             val dx = px - x
             val dy = py - y
             planet to (dx * dx + dy * dy)
@@ -72,8 +72,8 @@ internal class SolarScene(
             distance <= radius * radius
         }.minByOrNull { it.second }?.first
 
-    fun positions(time: Double): List<Pair<Int, Int>> =
-        Planet.entries.map { position(it, angle(it, time)) }
+    fun positions(time: OrbitTime): List<Pair<Int, Int>> =
+        Planet.entries.map { position(it, time.angleFor(it)) }
 
     fun render(positions: List<Pair<Int, Int>>, selected: Planet? = null): Bitmap {
         rasterCanvas.drawBitmap(background, 0f, 0f, null)

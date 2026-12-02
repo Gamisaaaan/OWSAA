@@ -31,6 +31,8 @@ class SettingsTest {
             now += 2_000L
             original.setSpeed(1_000)
             original.setInterval(360)
+            original.saveMusicOffset(5_000_000.0)
+            original.saveMusicOffset(4_000_000.0)
             val saved = original.settings.first()
             firstJob.cancelAndJoin()
 
@@ -44,6 +46,7 @@ class SettingsTest {
             assertEquals(360, restored.intervalMinutes)
             assertEquals(1000, restored.timeline.speed)
             assertEquals(80_000_000.0, restored.timeline.at(now), 0.0)
+            assertEquals(OrbitTime(80_000_000.0, 5_000_000.0), restored.orbitTime(now, 5_000_000.0))
         } finally {
             firstJob.cancelAndJoin()
             nextJob.cancelAndJoin()

@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
 import android.widget.RemoteViews
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -88,15 +90,31 @@ class RefreshWidgets(context: Context, parameters: WorkerParameters) :
             work.enqueueUniquePeriodicWork(WidgetUpdates.PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, periodic)
         }
 
-        val time = settings.timeline.at(System.currentTimeMillis())
-        val click = PendingIntent.getActivity(
-            context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val music = MusicOrbit.state.value
+        if (!music.active) {
+            val time = settings.orbitTime(System.currentTimeMillis(), music.offsetAt(SystemClock.elapsedRealtime()))
+            WidgetFrames(context).render(time, ids, manager)
+        }
+    }
+}
+
+internal class WidgetFrames(private val context: Context) {
+    private val scenes = mutableMapOf<SceneSize, SolarScene>()
+    private val rejectedWidgets = mutableSetOf<Int>()
+    private val click = PendingIntent.getActivity(
+        context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    fun render(
+        time: OrbitTime,
+        ids: IntArray,
+        manager: AppWidgetManager = AppWidgetManager.getInstance(context)
+    ) {
         val images = mutableMapOf<SceneSize, Bitmap>()
         fun makeViews(size: SceneSize): RemoteViews {
             val image = images.getOrPut(size) {
-                val scene = SolarScene(size, widget = true)
+                val scene = scenes.getOrPut(size) { SolarScene(size, widget = true) }
                 val raster = scene.render(scene.positions(time))
                 Bitmap.createScaledBitmap(raster, size.width * 2, size.height * 2, false)
             }
@@ -118,7 +136,14 @@ class RefreshWidgets(context: Context, parameters: WorkerParameters) :
             } else {
                 RemoteViews(makeViews(landscape), makeViews(portrait))
             }
-            manager.updateAppWidget(id, views)
+            try {
+                manager.updateAppWidget(id, views)
+                rejectedWidgets.remove(id)
+            } catch (error: IllegalArgumentException) {
+                if (rejectedWidgets.add(id)) Log.w("PocketCosmos", "Widget $id rejected an image update", error)
+            }
         }
+        scenes.keys.retainAll(images.keys)
+        rejectedWidgets.retainAll(ids.toSet())
     }
 }

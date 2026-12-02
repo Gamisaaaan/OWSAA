@@ -13,7 +13,14 @@ import kotlinx.coroutines.flow.map
 
 private val Context.cosmosDataStore by preferencesDataStore("pocket_cosmos")
 internal fun Context.cosmosSettings() = SettingsStore(applicationContext.cosmosDataStore)
-internal data class CosmosSettings(val timeline: Timeline, val intervalMinutes: Int = 30)
+internal data class CosmosSettings(
+    val timeline: Timeline,
+    val intervalMinutes: Int = 30,
+    val musicMillis: Double = 0.0
+) {
+    fun orbitTime(wallMillis: Long, liveMusicOffset: Double): OrbitTime =
+        OrbitTime(timeline.at(wallMillis), maxOf(musicMillis, liveMusicOffset))
+}
 
 internal class SettingsStore(
     private val store: DataStore<Preferences>,
@@ -25,6 +32,7 @@ internal class SettingsStore(
         val speed = intPreferencesKey("speed")
         val paused = booleanPreferencesKey("paused")
         val interval = intPreferencesKey("interval_minutes")
+        val music = doublePreferencesKey("music_ms")
     }
 
     val settings = store.data.map(::decode)
@@ -48,6 +56,12 @@ internal class SettingsStore(
         }
     }
 
+    suspend fun saveMusicOffset(millis: Double) {
+        store.edit {
+            if (millis > (it[Keys.music] ?: 0.0)) it[Keys.music] = millis
+        }
+    }
+
     private suspend fun changeTimeline(change: (Timeline) -> Timeline) {
         store.edit {
             val timeline = change(decode(it).timeline)
@@ -65,6 +79,7 @@ internal class SettingsStore(
             prefs[Keys.speed]?.takeIf { it in SPEEDS } ?: 10_000,
             prefs[Keys.paused] ?: false
         ),
-        prefs[Keys.interval]?.takeIf { it in INTERVALS } ?: 30
+        prefs[Keys.interval]?.takeIf { it in INTERVALS } ?: 30,
+        prefs[Keys.music] ?: 0.0
     )
 }

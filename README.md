@@ -1,4 +1,4 @@
-# Pocket Cosmos v0.1
+# Pocket Cosmos v0.2
 
 Android 8.0（API 26）以降で動くピクセルアートの太陽系時計です。ホーム画面には太陽と8惑星、24時間表記の時刻、日付と曜日を表示します。
 
@@ -9,11 +9,17 @@ Android 8.0（API 26）以降で動くピクセルアートの太陽系時計で
 3. ウィジェットをタップするとシミュレーターが開きます。惑星をタップすると詳細が表示されます。速度と一時停止の状態は配置した全ウィジェットで共通です。
 4. **ウィジェット設定**で惑星画像の更新間隔を30分・1時間・6時間から選べます。
 
+## 音楽と公転を同期する
+
+シミュレーターで **曲を選ぶ** を押し、端末内の音声ファイルを選びます。再生中は低音やビートに合わせて公転速度が変わり、外側の惑星も目に見えて動きます。そのままホーム画面に戻ると、画面点灯中はウィジェットも通常の更新間隔に関係なく、毎秒最大約4回描き替わります。表示頻度はランチャーや端末によって変わることがあります。
+
+音楽はアプリ内や再生通知から停止できます。曲が終わるか停止すると、現在の惑星の位置を引き継いで通常の更新間隔と速度に戻ります。マイク権限は不要です。選んだ曲の音をPocket Cosmos内で分析します。
+
 署名鍵が違うデバッグAPKを上書きできないときは、必要に応じて旧版をアンインストールしてから入れ直します。アンインストールすると配置済みウィジェットと設定も削除されます。
 
 ## スマートフォンからGitHub Actionsでビルド
 
-ソース一式をGitHubリポジトリの既定ブランチに登録し、ブラウザで **Actions → Android debug APK → Run workflow** を選びます。完了画面の **Artifacts → Pocket-Cosmos-v0.1-debug** をダウンロードし、ZIPを展開すると `app-debug.apk` が入っています。操作ボタンが見当たらない場合は、ブラウザのPC版表示を試してください。
+ソース一式をGitHubリポジトリの既定ブランチに登録し、ブラウザで **Actions → Android debug APK → Run workflow** を選びます。完了画面の **Artifacts → Pocket-Cosmos-debug** をダウンロードし、ZIPを展開すると `app-debug.apk` が入っています。操作ボタンが見当たらない場合は、ブラウザのPC版表示を試してください。
 
 ソースZIPをAndroidの `Download` に入れた場合は、スマートフォンのTermuxからGitHubの空リポジトリへ登録できます。`termux-setup-storage` でファイルアクセスを許可してください。
 
@@ -21,7 +27,7 @@ Android 8.0（API 26）以降で動くピクセルアートの太陽系時計で
 pkg install git gh unzip
 termux-setup-storage
 mkdir -p ~/pocket-cosmos
-unzip ~/storage/downloads/Pocket-Cosmos-v0.1-source.zip -d ~/pocket-cosmos
+unzip ~/storage/downloads/Pocket-Cosmos-v0.2-source.zip -d ~/pocket-cosmos
 cd ~/pocket-cosmos
 gh auth login --hostname github.com --git-protocol https --web
 gh auth setup-git
@@ -30,7 +36,7 @@ git config user.name "GitHubで使う名前"
 git config user.email "GitHubで使うメールアドレス"
 git add .
 git update-index --chmod=+x gradlew
-git commit -m "Add Pocket Cosmos v0.1"
+git commit -m "Add Pocket Cosmos"
 git remote add origin https://github.com/アカウント名/リポジトリ名.git
 git push -u origin main
 ```
