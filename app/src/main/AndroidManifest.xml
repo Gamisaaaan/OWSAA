@@ -11,6 +11,12 @@
         </activity>
         <service android:name=".MusicPlaybackService" android:exported="false"
             android:foregroundServiceType="mediaPlayback"/>
+        <service android:name=".ExternalMusicListener" android:label="Pocket Cosmos"
+            android:exported="false" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService"/>
+            </intent-filter>
+        </service>
         <receiver android:name=".CosmosWidget" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/cosmos_widget"/>

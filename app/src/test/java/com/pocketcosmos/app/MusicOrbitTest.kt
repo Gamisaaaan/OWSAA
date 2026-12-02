@@ -7,6 +7,22 @@ import org.junit.Test
 import kotlin.math.PI
 
 class MusicOrbitTest {
+    @Test fun externalPlaybackEasesUpAndDownWithoutRewinding() {
+        val accelerating = externalOrbitRate(0.0, playing = true, elapsedMillis = 750)
+        val fast = externalOrbitRate(accelerating, playing = true, elapsedMillis = 750)
+        val slowing = externalOrbitRate(fast, playing = false, elapsedMillis = 1_000)
+        val stopped = externalOrbitRate(slowing, playing = false, elapsedMillis = 1_000)
+
+        assertTrue(accelerating in 0.0..<fast && accelerating > 0.0)
+        assertTrue(slowing in 0.0..<fast && slowing > 0.0)
+        assertEquals(fast, externalOrbitRate(fast, playing = true, elapsedMillis = 3_000), 0.0)
+        assertEquals(0.0, stopped, 0.0)
+        val playing = MusicOrbitSnapshot().withRate(1_500, fast)
+        val pausing = playing.withRate(2_500, slowing)
+        assertEquals(playing.offsetAt(2_500), pausing.offsetAt(2_500), 0.0)
+        assertTrue(pausing.offsetAt(3_500) > pausing.offsetAt(2_500))
+    }
+
     @Test fun strongerBeatsIncreaseTheOrbitRate() {
         assertTrue(musicOrbitRate(0f) > SPEEDS.max())
         assertTrue(musicOrbitRate(.8f) > musicOrbitRate(.2f))

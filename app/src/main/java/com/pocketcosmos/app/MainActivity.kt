@@ -1,5 +1,6 @@
 package com.pocketcosmos.app
 
+import android.content.ActivityNotFoundException
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.OpenableColumns
@@ -22,14 +23,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -46,11 +50,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.Font
@@ -149,6 +156,9 @@ class MainActivity : ComponentActivity() {
                                     onSpeed = { speed -> update { repository.setSpeed(speed) } },
                                     onPause = { update { repository.togglePaused() } },
                                     onInterval = { minutes -> update { repository.setInterval(minutes) } },
+                                    onExternalMusicEnabled = { enabled ->
+                                        update { repository.setExternalMusicEnabled(enabled) }
+                                    },
                                     onChooseTrack = { audioPicker.launch(arrayOf("audio/*")) },
                                     onStopMusic = {
                                         pendingTrack?.cancel()
@@ -171,6 +181,7 @@ private fun Simulator(
     onSpeed: (Int) -> Unit,
     onPause: () -> Unit,
     onInterval: (Int) -> Unit,
+    onExternalMusicEnabled: (Boolean) -> Unit,
     onChooseTrack: () -> Unit,
     onStopMusic: () -> Unit
 ) {
@@ -200,7 +211,12 @@ private fun Simulator(
         }
         TextButton(onClick = { showSettings = true }) { Text("ウィジェット設定") }
     }
-    MusicControls(onChooseTrack, onStopMusic)
+    MusicControls(
+        externalEnabled = settings.externalMusicEnabled,
+        onExternalMusicEnabled = onExternalMusicEnabled,
+        onChooseTrack = onChooseTrack,
+        onStopMusic = onStopMusic
+    )
     Text("通常時の公転速度", style = MaterialTheme.typography.titleMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SPEEDS.zip(listOf("1", "1,000", "10,000", "100,000")).forEach { (speed, label) ->
@@ -226,7 +242,12 @@ private fun Simulator(
 }
 
 @Composable
-private fun MusicControls(onChooseTrack: () -> Unit, onStopMusic: () -> Unit) {
+private fun MusicControls(
+    externalEnabled: Boolean,
+    onExternalMusicEnabled: (Boolean) -> Unit,
+    onChooseTrack: () -> Unit,
+    onStopMusic: () -> Unit
+) {
     val playback = MusicPlayback.state.collectAsStateWithLifecycle()
     val details by remember(playback) {
         derivedStateOf(structuralEqualityPolicy()) {
@@ -254,6 +275,67 @@ private fun MusicControls(onChooseTrack: () -> Unit, onStopMusic: () -> Unit) {
                 Button(onClick = onChooseTrack) { Text(if (title == null) "曲を選ぶ" else "曲を変更") }
                 if (title != null) TextButton(onClick = onStopMusic) { Text("音楽を停止") }
             }
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            ExternalMusicControls(
+                enabled = externalEnabled,
+                localTrackSelected = title != null,
+                onEnabled = onExternalMusicEnabled
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExternalMusicControls(
+    enabled: Boolean,
+    localTrackSelected: Boolean,
+    onEnabled: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val playback by ExternalMusic.state.collectAsStateWithLifecycle()
+    var hasAccess by remember(context) { mutableStateOf(ExternalMusic.canRead(context)) }
+    var settingsError by remember { mutableStateOf(false) }
+    LaunchedEffect(owner, context, playback.connected) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            hasAccess = ExternalMusic.canRead(context)
+        }
+    }
+
+    Row(
+        Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch, onValueChange = onEnabled),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Spotifyなどの再生と連動", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Switch(checked = enabled, onCheckedChange = null)
+    }
+
+    val status = when {
+        !enabled -> "他のアプリで音楽を再生している間、公転を加速します。"
+        !hasAccess -> "再生状態を取得するには、Androidの「通知へのアクセス」でPocket Cosmosを許可してください。"
+        !playback.connected -> "再生アプリへの接続を待っています。"
+        localTrackSelected -> "Pocket Cosmosで選んだ曲を優先しています。"
+        playback.playing -> listOfNotNull("連動中", playback.appName, playback.title).joinToString("　")
+        playback.title != null -> "一時停止中　${playback.title}"
+        else -> "他のアプリでの再生を待っています。"
+    }
+    Text(
+        status,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    if (enabled && !hasAccess) {
+        TextButton(onClick = {
+            try {
+                context.startActivity(ExternalMusic.settingsIntent())
+                settingsError = false
+            } catch (_: ActivityNotFoundException) {
+                settingsError = true
+            }
+        }) { Text("通知へのアクセスを開く") }
+        if (settingsError) {
+            Text("通知へのアクセス設定を開けませんでした。", color = MaterialTheme.colorScheme.error)
         }
     }
 }

@@ -4,16 +4,20 @@ import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -21,6 +25,9 @@ import kotlinx.coroutines.withContext
 private const val SAMPLE_INTERVAL_MS = 50L
 private const val WIDGET_FRAME_INTERVAL_MS = 250L
 private const val SAVE_INTERVAL_MS = 30_000L
+private const val EXTERNAL_ORBIT_RATE = 3_000_000.0
+private const val EXTERNAL_ACCELERATE_MS = 1_500.0
+private const val EXTERNAL_DECELERATE_MS = 2_000.0
 
 internal data class MusicOrbitSnapshot(
     val active: Boolean = false,
@@ -42,6 +49,15 @@ internal data class MusicOrbitSnapshot(
 internal fun musicOrbitRate(energy: Float): Double =
     1_500_000.0 + 5_000_000.0 * energy.coerceIn(0f, 1f)
 
+internal fun externalOrbitRate(current: Double, playing: Boolean, elapsedMillis: Long): Double {
+    val elapsed = elapsedMillis.coerceAtLeast(0)
+    return if (playing) {
+        (current + EXTERNAL_ORBIT_RATE * elapsed / EXTERNAL_ACCELERATE_MS).coerceAtMost(EXTERNAL_ORBIT_RATE)
+    } else {
+        (current - EXTERNAL_ORBIT_RATE * elapsed / EXTERNAL_DECELERATE_MS).coerceAtLeast(0.0)
+    }
+}
+
 internal object MusicOrbit {
     private val motion = MutableStateFlow(MusicOrbitSnapshot())
     private val sessionLock = Mutex()
@@ -49,24 +65,74 @@ internal object MusicOrbit {
 
     // The playback service owns this coroutine. Ending playback stops the live widget frames.
     suspend fun run(context: Context) = withContext(Dispatchers.Default) {
-        sessionLock.withLock {
-            val store = context.cosmosSettings()
-            MusicPlayback.state.map { it.playing }.distinctUntilChanged().collectLatest { playing ->
-                if (playing) {
-                    try {
-                        animate(context, store)
-                    } catch (_: IOException) {
-                        // Audio can continue if settings are temporarily unavailable.
+        val store = context.cosmosSettings()
+        MusicPlayback.state.map { it.playing }.distinctUntilChanged().collectLatest { playing ->
+            if (playing) {
+                try {
+                    animate(context, store, musicOrbitRate(MusicPlayback.state.value.energy)) { snapshot, _ ->
+                        val target = musicOrbitRate(MusicPlayback.state.value.energy)
+                        snapshot.rate + (target - snapshot.rate) * .65
                     }
+                } catch (_: IOException) {
+                    // Audio can continue if settings are temporarily unavailable.
                 }
             }
         }
     }
 
-    private suspend fun animate(context: Context, store: SettingsStore) = coroutineScope {
+    // Android binds the listener while notification access is granted.
+    suspend fun runExternal(context: Context) = withContext(Dispatchers.Default) {
+        val store = context.cosmosSettings()
+        combine(
+            store.settings.map { it.externalMusicEnabled }
+                .catch { error ->
+                    if (error !is IOException) throw error
+                    emit(false)
+                }
+                .distinctUntilChanged(),
+            MusicPlayback.state.map { it.title == null }.distinctUntilChanged(),
+            ExternalMusic.state.map { it.connected }.distinctUntilChanged()
+        ) { enabled, localPlayerIdle, connected -> enabled && localPlayerIdle && connected }
+            .distinctUntilChanged()
+            .collectLatest { enabled ->
+                if (enabled) {
+                    try {
+                        while (true) {
+                            ExternalMusic.state.first { it.playing }
+                            animate(context, store, initialRate = 0.0) { snapshot, now ->
+                                val playing = ExternalMusic.state.value.playing
+                                val rate = externalOrbitRate(snapshot.rate, playing, now - snapshot.sampleMillis)
+                                if (!playing && rate == 0.0) null else rate
+                            }
+                        }
+                    } catch (_: IOException) {
+                        // Leave the listener available if settings cannot be loaded.
+                    }
+                }
+            }
+    }
+
+    private suspend fun animate(
+        context: Context,
+        store: SettingsStore,
+        initialRate: Double,
+        nextRate: (MusicOrbitSnapshot, Long) -> Double?
+    ) = sessionLock.withLock {
+        coroutineScope {
+            renderMotion(context, store, initialRate, nextRate)
+        }
+    }
+
+    private suspend fun CoroutineScope.renderMotion(
+        context: Context,
+        store: SettingsStore,
+        initialRate: Double,
+        nextRate: (MusicOrbitSnapshot, Long) -> Double?
+    ) {
         // Load a checkpoint before advancing, so previously saved motion is never replayed.
         store.initialize()
-        val settings = store.settings.stateIn(this)
+        val settings = MutableStateFlow(store.settings.first())
+        val settingsUpdates = launch { store.settings.collect { settings.value = it } }
         val power = context.getSystemService(PowerManager::class.java)
         val frames = WidgetFrames(context)
         val start = SystemClock.elapsedRealtime()
@@ -76,13 +142,13 @@ internal object MusicOrbit {
             active = true,
             accumulatedMillis = maxOf(settings.value.musicMillis, motion.value.accumulatedMillis),
             sampleMillis = start,
-            rate = musicOrbitRate(MusicPlayback.state.value.energy)
+            rate = initialRate
         )
         try {
             while (true) {
                 val now = SystemClock.elapsedRealtime()
-                val target = musicOrbitRate(MusicPlayback.state.value.energy)
-                snapshot = snapshot.withRate(now, snapshot.rate + (target - snapshot.rate) * .65)
+                val rate = nextRate(snapshot, now) ?: break
+                snapshot = snapshot.withRate(now, rate)
                 motion.value = snapshot
                 if (now >= nextWidgetFrame) {
                     nextWidgetFrame = now + WIDGET_FRAME_INTERVAL_MS
@@ -105,6 +171,7 @@ internal object MusicOrbit {
                 delay((SAMPLE_INTERVAL_MS - elapsed).coerceAtLeast(1))
             }
         } finally {
+            settingsUpdates.cancel()
             val final = snapshot.stopped(SystemClock.elapsedRealtime())
             motion.value = final
             withContext(NonCancellable) {

@@ -16,7 +16,8 @@ internal fun Context.cosmosSettings() = SettingsStore(applicationContext.cosmosD
 internal data class CosmosSettings(
     val timeline: Timeline,
     val intervalMinutes: Int = 30,
-    val musicMillis: Double = 0.0
+    val musicMillis: Double = 0.0,
+    val externalMusicEnabled: Boolean = false
 ) {
     fun orbitTime(wallMillis: Long, liveMusicOffset: Double): OrbitTime =
         OrbitTime(timeline.at(wallMillis), maxOf(musicMillis, liveMusicOffset))
@@ -33,6 +34,7 @@ internal class SettingsStore(
         val paused = booleanPreferencesKey("paused")
         val interval = intPreferencesKey("interval_minutes")
         val music = doublePreferencesKey("music_ms")
+        val externalMusic = booleanPreferencesKey("external_music")
     }
 
     val settings = store.data.map(::decode)
@@ -62,6 +64,10 @@ internal class SettingsStore(
         }
     }
 
+    suspend fun setExternalMusicEnabled(enabled: Boolean) {
+        store.edit { it[Keys.externalMusic] = enabled }
+    }
+
     private suspend fun changeTimeline(change: (Timeline) -> Timeline) {
         store.edit {
             val timeline = change(decode(it).timeline)
@@ -80,6 +86,7 @@ internal class SettingsStore(
             prefs[Keys.paused] ?: false
         ),
         prefs[Keys.interval]?.takeIf { it in INTERVALS } ?: 30,
-        prefs[Keys.music] ?: 0.0
+        prefs[Keys.music] ?: 0.0,
+        prefs[Keys.externalMusic] ?: false
     )
 }
