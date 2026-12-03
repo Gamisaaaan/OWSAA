@@ -7,6 +7,7 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +24,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val SAMPLE_INTERVAL_MS = 50L
-private const val WIDGET_FRAME_INTERVAL_MS = 250L
+private const val WIDGET_FRAME_INTERVAL_MS = 83L
+private const val WIDGET_IDLE_INTERVAL_MS = 500L
 private const val SAVE_INTERVAL_MS = 30_000L
 private const val EXTERNAL_ORBIT_RATE = 3_000_000.0
 private const val EXTERNAL_ACCELERATE_MS = 1_500.0
@@ -133,36 +135,22 @@ internal object MusicOrbit {
         store.initialize()
         val settings = MutableStateFlow(store.settings.first())
         val settingsUpdates = launch { store.settings.collect { settings.value = it } }
-        val power = context.getSystemService(PowerManager::class.java)
-        val frames = WidgetFrames(context)
         val start = SystemClock.elapsedRealtime()
         var savedAt = start
-        var nextWidgetFrame = start
         var snapshot = MusicOrbitSnapshot(
             active = true,
             accumulatedMillis = maxOf(settings.value.musicMillis, motion.value.accumulatedMillis),
             sampleMillis = start,
             rate = initialRate
         )
+        motion.value = snapshot
+        val widgetUpdates = launch { renderWidgetFrames(context, settings) }
         try {
             while (true) {
                 val now = SystemClock.elapsedRealtime()
                 val rate = nextRate(snapshot, now) ?: break
                 snapshot = snapshot.withRate(now, rate)
                 motion.value = snapshot
-                if (now >= nextWidgetFrame) {
-                    nextWidgetFrame = now + WIDGET_FRAME_INTERVAL_MS
-                    if (power.isInteractive) {
-                        val ids = WidgetUpdates.ids(context)
-                        if (ids.isNotEmpty()) {
-                            WidgetUpdates.lock.withLock {
-                                val wallTime = System.currentTimeMillis()
-                                val musicTime = snapshot.offsetAt(SystemClock.elapsedRealtime())
-                                frames.render(settings.value.orbitTime(wallTime, musicTime), ids)
-                            }
-                        }
-                    }
-                }
                 if (now - savedAt >= SAVE_INTERVAL_MS) {
                     checkpoint(store, snapshot.accumulatedMillis)
                     savedAt = now
@@ -173,11 +161,28 @@ internal object MusicOrbit {
         } finally {
             settingsUpdates.cancel()
             val final = snapshot.stopped(SystemClock.elapsedRealtime())
-            motion.value = final
             withContext(NonCancellable) {
+                widgetUpdates.cancelAndJoin()
+                motion.value = final
                 checkpoint(store, final.accumulatedMillis)
                 WidgetUpdates.request(context)
             }
+        }
+    }
+
+    private suspend fun renderWidgetFrames(context: Context, settings: MutableStateFlow<CosmosSettings>) {
+        val power = context.getSystemService(PowerManager::class.java)
+        val frames = WidgetFrames(context, live = true)
+        while (true) {
+            val start = SystemClock.elapsedRealtime()
+            val hasWidgets = power.isInteractive && WidgetUpdates.lock.withLock {
+                val musicTime = motion.value.offsetAt(SystemClock.elapsedRealtime())
+                frames.render(settings.value.orbitTime(System.currentTimeMillis(), musicTime))
+            }
+            val interval = if (hasWidgets) WIDGET_FRAME_INTERVAL_MS else WIDGET_IDLE_INTERVAL_MS
+            // Drop late frames rather than trying to catch up with a burst of launcher updates.
+            val elapsed = SystemClock.elapsedRealtime() - start
+            delay((interval - elapsed).coerceAtLeast(1))
         }
     }
 

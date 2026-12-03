@@ -7,6 +7,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
@@ -23,16 +26,23 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class CosmosWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        WidgetUpdates.invalidateLayout()
         WidgetUpdates.request(context)
     }
 
     override fun onAppWidgetOptionsChanged(
         context: Context, manager: AppWidgetManager, id: Int, options: Bundle
     ) {
+        WidgetUpdates.invalidateLayout()
         WidgetUpdates.request(context)
+    }
+
+    override fun onDeleted(context: Context, ids: IntArray) {
+        WidgetUpdates.invalidateLayout()
     }
 
     override fun onDisabled(context: Context) {
@@ -43,6 +53,12 @@ class CosmosWidget : AppWidgetProvider() {
 internal object WidgetUpdates {
     const val PERIODIC = "cosmos.periodic"
     val lock = Mutex()
+    private val revision = AtomicInteger()
+    val layoutRevision get() = revision.get()
+
+    fun invalidateLayout() {
+        revision.incrementAndGet()
+    }
 
     fun ids(context: Context): IntArray = AppWidgetManager.getInstance(context)
         .getAppWidgetIds(ComponentName(context, CosmosWidget::class.java))
@@ -93,57 +109,97 @@ class RefreshWidgets(context: Context, parameters: WorkerParameters) :
         val music = MusicOrbit.state.value
         if (!music.active) {
             val time = settings.orbitTime(System.currentTimeMillis(), music.offsetAt(SystemClock.elapsedRealtime()))
-            WidgetFrames(context).render(time, ids, manager)
+            WidgetFrames(context, manager).render(time, ids)
         }
     }
 }
 
-internal class WidgetFrames(private val context: Context) {
-    private val scenes = mutableMapOf<SceneSize, SolarScene>()
-    private val rejectedWidgets = mutableSetOf<Int>()
+internal class WidgetFrames(
+    private val context: Context,
+    private val manager: AppWidgetManager = AppWidgetManager.getInstance(context),
+    private val live: Boolean = false
+) {
+    private data class Layout(val portrait: SceneSize, val landscape: SceneSize)
+
+    private val scenes = mutableMapOf<SceneSize, WidgetScene>()
+    private val rejectedLayouts = mutableSetOf<Layout>()
+    private var layouts = emptyMap<Layout, IntArray>()
+    private var loadedRevision: Int? = null
     private val click = PendingIntent.getActivity(
         context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
-    fun render(
-        time: OrbitTime,
-        ids: IntArray,
-        manager: AppWidgetManager = AppWidgetManager.getInstance(context)
-    ) {
-        val images = mutableMapOf<SceneSize, Bitmap>()
-        fun makeViews(size: SceneSize): RemoteViews {
-            val image = images.getOrPut(size) {
-                val scene = scenes.getOrPut(size) { SolarScene(size, widget = true) }
-                val raster = scene.render(scene.positions(time))
-                Bitmap.createScaledBitmap(raster, size.width * 2, size.height * 2, false)
-            }
-            return RemoteViews(context.packageName, R.layout.cosmos_widget).apply {
-                setImageViewBitmap(R.id.solar_image, image)
-                setOnClickPendingIntent(R.id.widget_root, click)
-            }
+    fun render(time: OrbitTime, ids: IntArray? = null): Boolean {
+        val revision = WidgetUpdates.layoutRevision
+        val layoutChanged = loadedRevision != revision
+        if (layoutChanged) {
+            layouts = (ids ?: WidgetUpdates.ids(context)).asList().groupBy(::layoutOf)
+                .mapValues { (_, widgetIds) -> widgetIds.toIntArray() }
+            val sizes = layouts.keys.flatMap { listOf(it.portrait, it.landscape) }.toSet()
+            scenes.keys.retainAll(sizes)
+            rejectedLayouts.clear()
+            loadedRevision = revision
         }
-        for (id in ids) {
-            val options = manager.getAppWidgetOptions(id)
-            val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
-            val maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minWidth)
-            val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 100)
-            val maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight)
-            val portrait = SceneSize.widget(minWidth, maxHeight)
-            val landscape = SceneSize.widget(maxWidth, minHeight)
-            val views = if (portrait == landscape) {
-                makeViews(portrait)
+        val images = mutableMapOf<SceneSize, WidgetScene.Frame>()
+        fun frame(size: SceneSize) = images.getOrPut(size) {
+            scenes.getOrPut(size) { WidgetScene(size, live) }.frame(time)
+        }
+        for ((layout, widgetIds) in layouts) {
+            val portrait = frame(layout.portrait)
+            val landscape = frame(layout.landscape)
+            if (!layoutChanged && !portrait.changed && !landscape.changed) continue
+            val views = if (layout.portrait == layout.landscape) {
+                makeViews(portrait.bitmap)
             } else {
-                RemoteViews(makeViews(landscape), makeViews(portrait))
+                RemoteViews(makeViews(landscape.bitmap), makeViews(portrait.bitmap))
             }
             try {
-                manager.updateAppWidget(id, views)
-                rejectedWidgets.remove(id)
+                manager.updateAppWidget(widgetIds, views)
+                rejectedLayouts.remove(layout)
             } catch (error: IllegalArgumentException) {
-                if (rejectedWidgets.add(id)) Log.w("PocketCosmos", "Widget $id rejected an image update", error)
+                if (rejectedLayouts.add(layout)) Log.w("PocketCosmos", "Widget rejected an image update", error)
             }
         }
-        scenes.keys.retainAll(images.keys)
-        rejectedWidgets.retainAll(ids.toSet())
+        return layouts.isNotEmpty()
+    }
+
+    private fun makeViews(bitmap: Bitmap) = RemoteViews(context.packageName, R.layout.cosmos_widget).apply {
+        setImageViewBitmap(R.id.solar_image, bitmap)
+        setOnClickPendingIntent(R.id.widget_root, click)
+    }
+
+    private fun layoutOf(id: Int): Layout {
+        val options = manager.getAppWidgetOptions(id)
+        val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+        val maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minWidth)
+        val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 100)
+        val maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight)
+        return Layout(SceneSize.widget(minWidth, maxHeight), SceneSize.widget(maxWidth, minHeight))
+    }
+}
+
+private class WidgetScene(size: SceneSize, live: Boolean) {
+    data class Frame(val bitmap: Bitmap, val changed: Boolean)
+
+    private val scene = SolarScene(size, widget = true)
+    // The complete scene is opaque. A 16-bit live frame keeps the 2× pixel artwork at half the size.
+    private val bitmap = Bitmap.createBitmap(
+        size.width * 2, size.height * 2,
+        if (live) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+    )
+    private val canvas = Canvas(bitmap)
+    private val bounds = Rect(0, 0, bitmap.width, bitmap.height)
+    private val paint = Paint().apply { isFilterBitmap = false }
+    private var lastPositions: List<Pair<Int, Int>>? = null
+
+    fun frame(time: OrbitTime): Frame {
+        val positions = scene.positions(time)
+        val changed = lastPositions != positions
+        if (changed) {
+            canvas.drawBitmap(scene.render(positions), null, bounds, paint)
+            lastPositions = positions
+        }
+        return Frame(bitmap, changed)
     }
 }

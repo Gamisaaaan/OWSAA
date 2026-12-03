@@ -1,4 +1,4 @@
-# Pocket Cosmos v0.3
+# Pocket Cosmos v0.4
 
 Android 8.0（API 26）以降で動くピクセルアートの太陽系時計です。ホーム画面には太陽と8惑星、24時間表記の時刻、日付と曜日を表示します。
 
@@ -11,9 +11,9 @@ Android 8.0（API 26）以降で動くピクセルアートの太陽系時計で
 
 ## 音楽と公転を同期する
 
-シミュレーターで **曲を選ぶ** を押し、端末内の音声ファイルを選びます。再生中は低音やビートに合わせて公転速度が変わり、外側の惑星も目に見えて動きます。そのままホーム画面に戻ると、画面点灯中はウィジェットも通常の更新間隔に関係なく、毎秒最大約4回描き替わります。表示頻度はランチャーや端末によって変わることがあります。
+シミュレーターで **曲を選ぶ** を押し、端末内の音声ファイルを選びます。再生中は低音やビートに合わせて公転速度が変わり、外側の惑星も目に見えて動きます。そのままホーム画面に戻ると、画面点灯中はウィジェットの惑星画像を通常の更新間隔を待たずに毎秒最大約12回更新します。実際の表示頻度はランチャーや端末によって変わります。
 
-音楽はアプリ内や再生通知から停止できます。曲が終わるか停止すると、現在の惑星の位置を引き継いで通常の更新間隔と速度に戻ります。マイク権限は不要です。選んだ曲の音をPocket Cosmos内で分析します。
+公転速度が変わるときは、惑星がその時点の位置から動き続けます。音楽はアプリ内や再生通知から停止でき、再生が終わると通常の更新間隔と速度に戻ります。マイク権限は不要です。選んだ曲の音をPocket Cosmos内で分析します。
 
 ### Spotifyなど他のアプリとの連動
 
@@ -35,7 +35,7 @@ Android 8.0（API 26）以降で動くピクセルアートの太陽系時計で
 pkg install git gh unzip
 termux-setup-storage
 mkdir -p ~/pocket-cosmos
-unzip ~/storage/downloads/Pocket-Cosmos-v0.3-source.zip -d ~/pocket-cosmos
+unzip ~/storage/downloads/Pocket-Cosmos-v0.4-source.zip -d ~/pocket-cosmos
 cd ~/pocket-cosmos
 gh auth login --hostname github.com --git-protocol https --web
 gh auth setup-git
