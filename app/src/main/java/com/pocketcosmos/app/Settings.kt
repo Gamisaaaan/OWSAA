@@ -9,7 +9,19 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.io.IOException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
+
+internal const val SETTINGS_RETRY_MS = 1_000L
+
+internal fun <T> Flow<T>.retrySettingsRead(): Flow<T> = retryWhen { error, _ ->
+    if (error !is IOException) return@retryWhen false
+    delay(SETTINGS_RETRY_MS)
+    true
+}
 
 private val Context.cosmosDataStore by preferencesDataStore("pocket_cosmos")
 internal fun Context.cosmosSettings() = SettingsStore(applicationContext.cosmosDataStore)

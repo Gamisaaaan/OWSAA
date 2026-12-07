@@ -93,7 +93,16 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val repository = cosmosSettings()
         setContent {
-            val settings by repository.settings.collectAsStateWithLifecycle(initialValue = null)
+            val settingsFlow = remember(repository) { repository.settings.retrySettingsRead() }
+            val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = null)
+            val externalMusicEnabled = settings?.externalMusicEnabled == true
+            LaunchedEffect(externalMusicEnabled) {
+                if (externalMusicEnabled) {
+                    lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                        ExternalMusic.recover(this@MainActivity)
+                    }
+                }
+            }
             var error by remember { mutableStateOf<String?>(null) }
             val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) {

@@ -1,9 +1,11 @@
 package com.pocketcosmos.app
 
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -13,20 +15,30 @@ import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import androidx.annotation.MainThread
 import androidx.core.app.NotificationManagerCompat
-import java.io.IOException
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+
+private const val RECONCILE_INTERVAL_MS = 12_000L
+private const val REBIND_COOLDOWN_MS = 5_000L
 
 internal data class ExternalMusicState(
     val playing: Boolean = false,
@@ -38,6 +50,9 @@ internal data class ExternalMusicState(
 internal object ExternalMusic {
     private val current = MutableStateFlow(ExternalMusicState())
     val state = current.asStateFlow()
+    private val refreshRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val refreshes = refreshRequests.asSharedFlow()
+    private var lastRebindAt: Long? = null
 
     fun canRead(context: Context): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -49,6 +64,24 @@ internal object ExternalMusic {
 
     fun settingsIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
 
+    @MainThread
+    fun recover(context: Context) {
+        if (!canRead(context)) return
+        if (state.value.connected) {
+            refreshRequests.tryEmit(Unit)
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        val previous = lastRebindAt
+        if (previous != null && now - previous < REBIND_COOLDOWN_MS) return
+        lastRebindAt = now
+        try {
+            NotificationListenerService.requestRebind(ExternalMusicListener.component(context))
+        } catch (_: SecurityException) {
+            // Notification access may have been revoked since the check above.
+        }
+    }
+
     fun publish(state: ExternalMusicState) {
         current.value = state
     }
@@ -56,12 +89,21 @@ internal object ExternalMusic {
 
 class ExternalMusicListener : NotificationListenerService() {
     private val manager by lazy { getSystemService(MediaSessionManager::class.java) }
+    private val power by lazy { getSystemService(PowerManager::class.java) }
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private val sessions = mutableMapOf<MediaSession.Token, WatchedSession>()
     private var priority = emptyList<MediaSession.Token>()
     private var selected: MediaSession.Token? = null
     private var listener: MediaSessionManager.OnActiveSessionsChangedListener? = null
     private var connection: CoroutineScope? = null
+    private var monitoring: Job? = null
+    private val interactive = MutableStateFlow(false)
+    private val screenEvents = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            interactive.value = intent.action != Intent.ACTION_SCREEN_OFF && power.isInteractive
+            if (interactive.value) reconcileSessions()
+        }
+    }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -73,18 +115,17 @@ class ExternalMusicListener : NotificationListenerService() {
         scope.launch {
             applicationContext.cosmosSettings().settings
                 .map { it.externalMusicEnabled }
+                .retrySettingsRead()
                 .distinctUntilChanged()
-                .catch { error ->
-                    if (error !is IOException) throw error
-                    stopMonitoring()
-                }
                 .collect { enabled -> if (enabled) startMonitoring() else stopMonitoring() }
         }
     }
 
     override fun onListenerDisconnected() {
+        val wasMonitoring = monitoring != null
         disconnect()
         super.onListenerDisconnected()
+        if (wasMonitoring) ExternalMusic.recover(applicationContext)
     }
 
     override fun onDestroy() {
@@ -93,20 +134,62 @@ class ExternalMusicListener : NotificationListenerService() {
     }
 
     private fun startMonitoring() {
-        if (listener != null) return
-        val callback = object : MediaSessionManager.OnActiveSessionsChangedListener {
-            override fun onActiveSessionsChanged(controllers: MutableList<MediaController>?) {
-                if (listener === this) updateSessions(controllers.orEmpty())
+        if (monitoring != null) return
+        val scope = connection ?: return
+        ContextCompat.registerReceiver(
+            this,
+            screenEvents,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        interactive.value = power.isInteractive
+        monitoring = scope.launch {
+            launch {
+                ExternalMusic.refreshes.collect {
+                    interactive.value = power.isInteractive
+                    reconcileSessions()
+                }
+            }
+            interactive.collectLatest { screenOn ->
+                if (screenOn) {
+                    while (true) {
+                        delay(RECONCILE_INTERVAL_MS)
+                        if (!power.isInteractive) {
+                            interactive.value = false
+                            break
+                        }
+                        reconcileSessions()
+                    }
+                }
             }
         }
-        listener = callback
+        reconcileSessions()
+    }
+
+    private fun reconcileSessions() {
+        if (monitoring == null) return
         val component = component(this)
         try {
-            manager.addOnActiveSessionsChangedListener(callback, component, handler)
+            if (listener == null) registerSessionListener(component)
             updateSessions(manager.getActiveSessions(component))
         } catch (_: SecurityException) {
-            stopMonitoring()
+            clearSessions()
         }
+    }
+
+    private fun registerSessionListener(component: ComponentName) {
+        val callback = object : MediaSessionManager.OnActiveSessionsChangedListener {
+            override fun onActiveSessionsChanged(controllers: MutableList<MediaController>?) {
+                // A queued snapshot can predate wake-up reconciliation.
+                if (listener === this) reconcileSessions()
+            }
+        }
+        manager.addOnActiveSessionsChangedListener(callback, component, handler)
+        listener = callback
     }
 
     private fun updateSessions(controllers: List<MediaController>) {
@@ -117,11 +200,11 @@ class ExternalMusicListener : NotificationListenerService() {
             sessions.remove(token)?.let { it.controller.unregisterCallback(it) }
         }
         for (controller in external) {
-            if (controller.sessionToken !in sessions) {
-                val watched = WatchedSession(controller)
-                sessions[controller.sessionToken] = watched
-                controller.registerCallback(watched, handler)
+            val watched = sessions.getOrPut(controller.sessionToken) {
+                WatchedSession(controller).also { controller.registerCallback(it, handler) }
             }
+            // Read after enrollment and again on reconciliation to repair missed callbacks.
+            watched.refreshPlayback()
         }
         publishSelection()
     }
@@ -158,6 +241,15 @@ class ExternalMusicListener : NotificationListenerService() {
         }
 
     private fun stopMonitoring() {
+        monitoring?.let {
+            monitoring = null
+            it.cancel()
+            unregisterReceiver(screenEvents)
+        }
+        clearSessions()
+    }
+
+    private fun clearSessions() {
         val callback = listener
         listener = null
         if (callback != null) manager.removeOnActiveSessionsChangedListener(callback)
@@ -176,17 +268,21 @@ class ExternalMusicListener : NotificationListenerService() {
     }
 
     private inner class WatchedSession(val controller: MediaController) : MediaController.Callback() {
-        var playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING
+        var playing = false
             private set
 
         private val token = controller.sessionToken
 
+        fun refreshPlayback(): Boolean {
+            val nowPlaying = controller.playbackState?.state == PlaybackState.STATE_PLAYING
+            if (nowPlaying == playing) return false
+            playing = nowPlaying
+            return true
+        }
+
         override fun onPlaybackStateChanged(state: PlaybackState?) {
             if (sessions[token] !== this) return
-            val nowPlaying = state?.state == PlaybackState.STATE_PLAYING
-            if (nowPlaying == playing) return
-            playing = nowPlaying
-            publishSelection()
+            if (refreshPlayback()) publishSelection()
         }
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {

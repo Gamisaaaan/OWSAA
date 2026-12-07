@@ -3,7 +3,9 @@ package com.pocketcosmos.app
 import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -12,7 +14,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -70,13 +71,16 @@ internal object MusicOrbit {
         val store = context.cosmosSettings()
         MusicPlayback.state.map { it.playing }.distinctUntilChanged().collectLatest { playing ->
             if (playing) {
-                try {
-                    animate(context, store, musicOrbitRate(MusicPlayback.state.value.energy)) { snapshot, _ ->
-                        val target = musicOrbitRate(MusicPlayback.state.value.energy)
-                        snapshot.rate + (target - snapshot.rate) * .65
+                while (true) {
+                    try {
+                        animate(context, store, musicOrbitRate(MusicPlayback.state.value.energy)) { snapshot, _ ->
+                            val target = musicOrbitRate(MusicPlayback.state.value.energy)
+                            snapshot.rate + (target - snapshot.rate) * .65
+                        }
+                        break
+                    } catch (_: IOException) {
+                        delay(SETTINGS_RETRY_MS)
                     }
-                } catch (_: IOException) {
-                    // Audio can continue if settings are temporarily unavailable.
                 }
             }
         }
@@ -87,10 +91,7 @@ internal object MusicOrbit {
         val store = context.cosmosSettings()
         combine(
             store.settings.map { it.externalMusicEnabled }
-                .catch { error ->
-                    if (error !is IOException) throw error
-                    emit(false)
-                }
+                .retrySettingsRead()
                 .distinctUntilChanged(),
             MusicPlayback.state.map { it.title == null }.distinctUntilChanged(),
             ExternalMusic.state.map { it.connected }.distinctUntilChanged()
@@ -98,17 +99,17 @@ internal object MusicOrbit {
             .distinctUntilChanged()
             .collectLatest { enabled ->
                 if (enabled) {
-                    try {
-                        while (true) {
-                            ExternalMusic.state.first { it.playing }
+                    while (true) {
+                        ExternalMusic.state.first { it.playing }
+                        try {
                             animate(context, store, initialRate = 0.0) { snapshot, now ->
                                 val playing = ExternalMusic.state.value.playing
                                 val rate = externalOrbitRate(snapshot.rate, playing, now - snapshot.sampleMillis)
                                 if (!playing && rate == 0.0) null else rate
                             }
+                        } catch (_: IOException) {
+                            delay(SETTINGS_RETRY_MS)
                         }
-                    } catch (_: IOException) {
-                        // Leave the listener available if settings cannot be loaded.
                     }
                 }
             }
@@ -134,7 +135,7 @@ internal object MusicOrbit {
         // Load a checkpoint before advancing, so previously saved motion is never replayed.
         store.initialize()
         val settings = MutableStateFlow(store.settings.first())
-        val settingsUpdates = launch { store.settings.collect { settings.value = it } }
+        val settingsUpdates = launch { store.settings.retrySettingsRead().collect { settings.value = it } }
         val start = SystemClock.elapsedRealtime()
         var savedAt = start
         var snapshot = MusicOrbitSnapshot(
@@ -172,12 +173,34 @@ internal object MusicOrbit {
 
     private suspend fun renderWidgetFrames(context: Context, settings: MutableStateFlow<CosmosSettings>) {
         val power = context.getSystemService(PowerManager::class.java)
-        val frames = WidgetFrames(context, live = true)
+        var frames: WidgetFrames? = null
+        var previousFrame: Long? = null
+        var reportedFailure = false
         while (true) {
             val start = SystemClock.elapsedRealtime()
-            val hasWidgets = power.isInteractive && WidgetUpdates.lock.withLock {
-                val musicTime = motion.value.offsetAt(SystemClock.elapsedRealtime())
-                frames.render(settings.value.orbitTime(System.currentTimeMillis(), musicTime))
+            if (!power.isInteractive) {
+                previousFrame = null
+                delay(WIDGET_IDLE_INTERVAL_MS)
+                continue
+            }
+            val hasWidgets = try {
+                WidgetUpdates.lock.withLock {
+                    val musicTime = motion.value.offsetAt(SystemClock.elapsedRealtime())
+                    val resume = previousFrame?.let { start - it > 2 * WIDGET_IDLE_INTERVAL_MS } ?: true
+                    val renderer = frames ?: WidgetFrames(context, live = true).also { frames = it }
+                    renderer.render(settings.value.orbitTime(System.currentTimeMillis(), musicTime), force = resume)
+                }.also {
+                    previousFrame = start
+                    reportedFailure = false
+                }
+            } catch (error: RuntimeException) {
+                if (error is CancellationException) throw error
+                if (!reportedFailure) Log.w("PocketCosmos", "Retrying live widget updates", error)
+                reportedFailure = true
+                frames = null
+                previousFrame = null
+                delay(WIDGET_RETRY_MS)
+                continue
             }
             val interval = if (hasWidgets) WIDGET_FRAME_INTERVAL_MS else WIDGET_IDLE_INTERVAL_MS
             // Drop late frames rather than trying to catch up with a burst of launcher updates.

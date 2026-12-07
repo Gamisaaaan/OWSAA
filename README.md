@@ -1,4 +1,4 @@
-# Pocket Cosmos v0.4
+# Pocket Cosmos v0.5
 
 Android 8.0（API 26）以降で動くピクセルアートの太陽系時計です。ホーム画面には太陽と8惑星、24時間表記の時刻、日付と曜日を表示します。
 
@@ -23,6 +23,8 @@ Android 8.0（API 26）以降で動くピクセルアートの太陽系時計で
 
 外部アプリの連動では、Androidの再生状態を使用します。音声の取り込み、Spotifyへのログイン、マイク権限は不要です。再生状態をAndroidに公開するアプリに対応します。Pocket Cosmosで曲を再生している間は、アプリ内の曲が優先されます。
 
+画面を点灯したりアプリに戻ったりすると、再生状態とウィジェットの更新を再確認します。一時的に接続や画像の更新が途切れた場合は自動で再試行します。
+
 署名鍵が違うデバッグAPKを上書きできないときは、必要に応じて旧版をアンインストールしてから入れ直します。アンインストールすると配置済みウィジェットと設定も削除されます。
 
 ## スマートフォンからGitHub Actionsでビルド
@@ -35,7 +37,7 @@ Android 8.0（API 26）以降で動くピクセルアートの太陽系時計で
 pkg install git gh unzip
 termux-setup-storage
 mkdir -p ~/pocket-cosmos
-unzip ~/storage/downloads/Pocket-Cosmos-v0.4-source.zip -d ~/pocket-cosmos
+unzip ~/storage/downloads/Pocket-Cosmos-v0.5-source.zip -d ~/pocket-cosmos
 cd ~/pocket-cosmos
 gh auth login --hostname github.com --git-protocol https --web
 gh auth setup-git

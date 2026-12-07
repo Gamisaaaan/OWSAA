@@ -1,10 +1,12 @@
 package com.pocketcosmos.app
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -14,6 +16,18 @@ import org.junit.rules.TemporaryFolder
 
 class SettingsTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test fun liveSettingsObservationRecoversAfterTemporaryReadError() = runTest {
+        var attempts = 0
+        val settings = CosmosSettings(Timeline(0), externalMusicEnabled = true)
+        val observed = flow {
+            if (++attempts == 1) throw IOException("temporary read failure")
+            emit(settings)
+        }.retrySettingsRead().first()
+
+        assertEquals(2, attempts)
+        assertEquals(settings, observed)
+    }
 
     @Test fun persistsSettingsAndKeepsTimeWhileClosed() = runTest {
         val file = folder.root.resolve("cosmos.preferences_pb")

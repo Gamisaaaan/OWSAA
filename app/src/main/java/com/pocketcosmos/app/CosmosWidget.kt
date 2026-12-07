@@ -28,6 +28,8 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
+internal const val WIDGET_RETRY_MS = 1_000L
+
 class CosmosWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         WidgetUpdates.invalidateLayout()
@@ -122,7 +124,8 @@ internal class WidgetFrames(
     private data class Layout(val portrait: SceneSize, val landscape: SceneSize)
 
     private val scenes = mutableMapOf<SceneSize, WidgetScene>()
-    private val rejectedLayouts = mutableSetOf<Layout>()
+    private val retryAfter = mutableMapOf<Layout, Long>()
+    private val compactLayouts = mutableSetOf<Layout>()
     private var layouts = emptyMap<Layout, IntArray>()
     private var loadedRevision: Int? = null
     private val click = PendingIntent.getActivity(
@@ -130,35 +133,53 @@ internal class WidgetFrames(
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
-    fun render(time: OrbitTime, ids: IntArray? = null): Boolean {
+    fun render(time: OrbitTime, ids: IntArray? = null, force: Boolean = false): Boolean {
         val revision = WidgetUpdates.layoutRevision
-        val layoutChanged = loadedRevision != revision
-        if (layoutChanged) {
+        val refreshLayout = force || loadedRevision != revision
+        if (refreshLayout) {
             layouts = (ids ?: WidgetUpdates.ids(context)).asList().groupBy(::layoutOf)
                 .mapValues { (_, widgetIds) -> widgetIds.toIntArray() }
             val sizes = layouts.keys.flatMap { listOf(it.portrait, it.landscape) }.toSet()
             scenes.keys.retainAll(sizes)
-            rejectedLayouts.clear()
+            retryAfter.keys.retainAll(layouts.keys)
+            compactLayouts.retainAll(layouts.keys)
             loadedRevision = revision
         }
         val images = mutableMapOf<SceneSize, WidgetScene.Frame>()
         fun frame(size: SceneSize) = images.getOrPut(size) {
             scenes.getOrPut(size) { WidgetScene(size, live) }.frame(time)
         }
+        val now = SystemClock.elapsedRealtime()
         for ((layout, widgetIds) in layouts) {
+            val retryAt = retryAfter[layout]
+            if (!refreshLayout && retryAt != null && now < retryAt) continue
             val portrait = frame(layout.portrait)
             val landscape = frame(layout.landscape)
-            if (!layoutChanged && !portrait.changed && !landscape.changed) continue
-            val views = if (layout.portrait == layout.landscape) {
-                makeViews(portrait.bitmap)
-            } else {
-                RemoteViews(makeViews(landscape.bitmap), makeViews(portrait.bitmap))
+            if (!refreshLayout && retryAt == null && !portrait.changed && !landscape.changed) continue
+
+            fun send(compact: Boolean) {
+                val portraitView = makeViews(if (compact) portrait.unscaled else portrait.bitmap)
+                val views = if (layout.portrait == layout.landscape) {
+                    portraitView
+                } else {
+                    val landscapeView = makeViews(if (compact) landscape.unscaled else landscape.bitmap)
+                    RemoteViews(landscapeView, portraitView)
+                }
+                manager.updateAppWidget(widgetIds, views)
             }
             try {
-                manager.updateAppWidget(widgetIds, views)
-                rejectedLayouts.remove(layout)
-            } catch (error: IllegalArgumentException) {
-                if (rejectedLayouts.add(layout)) Log.w("PocketCosmos", "Widget rejected an image update", error)
+                try {
+                    send(layout in compactLayouts)
+                } catch (error: IllegalArgumentException) {
+                    // Retry at the original resolution if the widget host rejects a larger bitmap.
+                    if (!compactLayouts.add(layout)) throw error
+                    send(compact = true)
+                }
+                retryAfter.remove(layout)
+            } catch (error: RuntimeException) {
+                if (retryAfter.put(layout, now + WIDGET_RETRY_MS) == null) {
+                    Log.w("PocketCosmos", "Widget update rejected", error)
+                }
             }
         }
         return layouts.isNotEmpty()
@@ -180,7 +201,7 @@ internal class WidgetFrames(
 }
 
 private class WidgetScene(size: SceneSize, live: Boolean) {
-    data class Frame(val bitmap: Bitmap, val changed: Boolean)
+    data class Frame(val bitmap: Bitmap, val unscaled: Bitmap, val changed: Boolean)
 
     private val scene = SolarScene(size, widget = true)
     // The complete scene is opaque. A 16-bit live frame keeps the 2× pixel artwork at half the size.
@@ -192,14 +213,16 @@ private class WidgetScene(size: SceneSize, live: Boolean) {
     private val bounds = Rect(0, 0, bitmap.width, bitmap.height)
     private val paint = Paint().apply { isFilterBitmap = false }
     private var lastPositions: List<Pair<Int, Int>>? = null
+    private lateinit var unscaled: Bitmap
 
     fun frame(time: OrbitTime): Frame {
         val positions = scene.positions(time)
         val changed = lastPositions != positions
         if (changed) {
-            canvas.drawBitmap(scene.render(positions), null, bounds, paint)
+            unscaled = scene.render(positions)
+            canvas.drawBitmap(unscaled, null, bounds, paint)
             lastPositions = positions
         }
-        return Frame(bitmap, changed)
+        return Frame(bitmap, unscaled, changed)
     }
 }
