@@ -17,6 +17,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -174,6 +175,7 @@ class MainActivity : ComponentActivity() {
                                     onSpeed = { speed -> update { repository.setSpeed(speed) } },
                                     onPause = { update { repository.togglePaused() } },
                                     onInterval = { minutes -> update { repository.setInterval(minutes) } },
+                                    onEventFrequency = { frequency -> update { repository.setEventFrequency(frequency) } },
                                     onExternalMusicEnabled = { enabled ->
                                         update { repository.setExternalMusicEnabled(enabled) }
                                     },
@@ -218,6 +220,7 @@ private fun Simulator(
     onSpeed: (Int) -> Unit,
     onPause: () -> Unit,
     onInterval: (Int) -> Unit,
+    onEventFrequency: (EventFrequency) -> Unit,
     onExternalMusicEnabled: (Boolean) -> Unit,
     onWidgetChange: (Int, (WidgetConfig) -> WidgetConfig) -> Unit,
     onChooseTrack: () -> Unit,
@@ -226,16 +229,27 @@ private fun Simulator(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf(Planet.EARTH) }
     var focusHistory by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var stellarObject by rememberSaveable { mutableStateOf<StellarObject?>(null) }
     val focusId = focusHistory.lastOrNull()
     fun openFocus(id: String) {
         if (focusId != id) focusHistory = ArrayList(focusHistory + id)
     }
-    LaunchedEffect(focusId, showSettings) { screenScroll.scrollTo(0) }
+    val stellarOpen = stellarObject != null
+    LaunchedEffect(focusId, showSettings, stellarOpen) { screenScroll.scrollTo(0) }
     val body = focusId?.let(CelestialCatalog::find)
     if (body != null) {
         BodyFocusScreen(body, onSelect = { openFocus(it.id) }, onBack = {
             focusHistory = ArrayList(focusHistory.dropLast(1))
         })
+        return
+    }
+    val selectedStellar = stellarObject
+    if (selectedStellar != null) {
+        StellarScreen(selectedStellar, onSelect = { stellarObject = it }, onBack = { stellarObject = null })
+        TextButton(onClick = {
+            stellarObject = null
+            showSettings = true
+        }) { Text("ウィジェットへの表示設定") }
         return
     }
 
@@ -244,7 +258,7 @@ private fun Simulator(
     if (showSettings) {
         TextButton(onClick = { showSettings = false }) { Text("シミュレーターへ戻る") }
         BackHandler { showSettings = false }
-        WidgetSettingsPanel(settings, sourceWidgetId, onSpeed, onInterval, onWidgetChange)
+        WidgetSettingsPanel(settings, sourceWidgetId, onSpeed, onInterval, onEventFrequency, onWidgetChange)
         return
     }
 
@@ -262,6 +276,7 @@ private fun Simulator(
         }
         TextButton(onClick = { showSettings = true }) { Text("ウィジェット設定") }
     }
+    TextButton(onClick = { stellarObject = StellarObject.BLACK_HOLE }) { Text("恒星・ブラックホールを見る") }
     MusicControls(
         externalEnabled = settings.externalMusicEnabled,
         onExternalMusicEnabled = onExternalMusicEnabled,
@@ -419,10 +434,16 @@ private fun PlanetCanvas(
     val positions by remember(scene, music) {
         derivedStateOf(structuralEqualityPolicy()) { scene.positions(orbitTime) }
     }
+    val event by remember {
+        derivedStateOf(structuralEqualityPolicy()) {
+            cosmicEventAt(frameTime, currentSettings.eventFrequency, animated = true)
+        }
+    }
+    val eventKind by remember { derivedStateOf(structuralEqualityPolicy()) { event?.kind } }
     val select by rememberUpdatedState(onSelect)
     val selectSun by rememberUpdatedState(onSelectSun)
     val musicActive by remember(music) { derivedStateOf { music.value.active } }
-    val animate = !settings.timeline.paused || musicActive
+    val animate = !settings.timeline.paused || musicActive || settings.eventFrequency != EventFrequency.OFF
     LaunchedEffect(owner, animate) {
         fun updateFrameTimes() {
             frameTime = System.currentTimeMillis()
@@ -437,27 +458,36 @@ private fun PlanetCanvas(
         }
     }
 
-    Canvas(
-        Modifier.fillMaxWidth()
-            .aspectRatio(scene.size.width.toFloat() / scene.size.height)
-            .background(cosmosColors.surface)
-            .semantics { contentDescription = "太陽と8惑星の軌道図" }
-            .pointerInput(scene, music) {
-                detectTapGestures { offset ->
-                    val x = offset.x * scene.size.width / size.width
-                    val y = offset.y * scene.size.height / size.height
-                    val planet = scene.hit(x, y, orbitTime)
-                    val dx = x - scene.size.width / 2f
-                    val dy = y - scene.size.height / 2f
-                    if (planet != null) select(planet)
-                    else if (dx * dx + dy * dy <= 16 * 16) selectSun()
+    Box {
+        Canvas(
+            Modifier.fillMaxWidth()
+                .aspectRatio(scene.size.width.toFloat() / scene.size.height)
+                .background(cosmosColors.surface)
+                .semantics { contentDescription = "太陽と8惑星の軌道図" }
+                .pointerInput(scene, music) {
+                    detectTapGestures { offset ->
+                        val x = offset.x * scene.size.width / size.width
+                        val y = offset.y * scene.size.height / size.height
+                        val planet = scene.hit(x, y, orbitTime)
+                        val dx = x - scene.size.width / 2f
+                        val dy = y - scene.size.height / 2f
+                        if (planet != null) select(planet)
+                        else if (dx * dx + dy * dy <= 16 * 16) selectSun()
+                    }
                 }
-            }
-    ) {
-        drawImage(
-            scene.render(positions, selected).asImageBitmap(),
-            dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-            filterQuality = FilterQuality.None
-        )
+        ) {
+            drawImage(
+                scene.render(positions, selected, event).asImageBitmap(),
+                dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+                filterQuality = FilterQuality.None
+            )
+        }
+        eventKind?.let { kind ->
+            Text(
+                "架空の演出  ${kind.label}",
+                Modifier.align(Alignment.BottomStart).background(cosmosColors.surface).padding(6.dp),
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
     }
 }

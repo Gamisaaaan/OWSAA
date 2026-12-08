@@ -42,5 +42,6 @@ class WidgetPresentationTest {
         assertFalse(WidgetConfig(showPlanets = false).hasLivePlanets())
         assertFalse(WidgetConfig(mode = WidgetMode.PLANET_FOCUS).hasLivePlanets())
         assertFalse(WidgetConfig(mode = WidgetMode.SPACESHIP_HUD).hasLivePlanets())
+        assertFalse(WidgetConfig(mode = WidgetMode.STELLAR_OBJECTS).hasLivePlanets())
     }
 }

@@ -25,6 +25,7 @@ internal class SolarScene(
     private val sun = sprite(null)
     private val raster = bitmap()
     private val rasterCanvas = Canvas(raster)
+    private val eventLayer by lazy { CosmicEventLayer(size, widget = widget) }
 
     init {
         val canvas = Canvas(background)
@@ -78,8 +79,13 @@ internal class SolarScene(
     fun positions(time: OrbitTime): List<Pair<Int, Int>> =
         planets.map { position(it, time.angleFor(it)) }
 
-    fun render(positions: List<Pair<Int, Int>>, selected: Planet? = null): Bitmap {
+    fun render(
+        positions: List<Pair<Int, Int>>,
+        selected: Planet? = null,
+        event: CosmicEventFrame? = null
+    ): Bitmap {
         rasterCanvas.drawBitmap(background, 0f, 0f, null)
+        if (event != null) eventLayer.draw(rasterCanvas, event)
         rasterCanvas.drawBitmap(
             sun, (centerX.roundToInt() - sun.width / 2).toFloat(),
             (centerY.roundToInt() - sun.height / 2).toFloat(), null

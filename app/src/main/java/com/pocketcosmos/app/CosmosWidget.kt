@@ -229,10 +229,11 @@ internal class WidgetFrames(
             loadedProfiles = profiles
         }
         val images = mutableMapOf<SceneKey, WidgetScene.Frame>()
+        val event = settings?.let { cosmicEventAt(wall, it.eventFrequency, animated = false) }
         fun frame(size: ViewSize, profile: WidgetConfig): WidgetScene.Frame {
             val key = SceneKey(size.scene, profile)
             return images.getOrPut(key) {
-                scenes.getOrPut(key) { WidgetScene(key.size, key.profile, live) }.frame(time, wall)
+                scenes.getOrPut(key) { WidgetScene(key.size, key.profile, live) }.frame(time, wall, event)
             }
         }
 
@@ -313,9 +314,13 @@ internal class WidgetFrames(
         setTextViewTextSize(R.id.widget_date, TypedValue.COMPLEX_UNIT_SP, profile.clockSize.dateSp)
         show(R.id.widget_date, profile.showDate)
 
-        val focus = profile.takeIf { it.mode == WidgetMode.PLANET_FOCUS }?.focusedBody()
-        show(R.id.widget_focus_name, focus != null)
-        if (focus != null) setTextViewText(R.id.widget_focus_name, focus.name)
+        val subject = when (profile.mode) {
+            WidgetMode.PLANET_FOCUS -> profile.focusedBody().name
+            WidgetMode.STELLAR_OBJECTS -> profile.stellarObject.label
+            else -> null
+        }
+        show(R.id.widget_focus_name, subject != null)
+        if (subject != null) setTextViewText(R.id.widget_focus_name, subject)
 
         val hud = profile.mode == WidgetMode.SPACESHIP_HUD
         show(R.id.widget_hud_outline, hud)
@@ -415,7 +420,12 @@ private class WidgetScene(size: SceneSize, private val profile: WidgetConfig, li
     } else {
         null
     }
-    private val solar = if (focus == null) {
+    private val stellar = if (profile.mode == WidgetMode.STELLAR_OBJECTS) {
+        StellarScene(size, starDensity = profile.starDensity.multiplier)
+    } else {
+        null
+    }
+    private val solar = if (focus == null && stellar == null) {
         SolarScene(
             size,
             widget = true,
@@ -434,21 +444,29 @@ private class WidgetScene(size: SceneSize, private val profile: WidgetConfig, li
     private val bounds = Rect(0, 0, bitmap.width, bitmap.height)
     private val paint = Paint().apply { isFilterBitmap = false }
     private var lastPositions: List<Pair<Int, Int>>? = null
+    private var lastEvent: CosmicEventFrame? = null
     private lateinit var unscaled: Bitmap
 
-    fun frame(time: OrbitTime, wall: Long): Frame {
-        if (focus != null) {
-            unscaled = focus.render(profile.focusedBody(), wall / 1000.0, 1f)
+    fun frame(time: OrbitTime, wall: Long, event: CosmicEventFrame?): Frame {
+        val seconds = wall / 1000.0
+        val subject = when {
+            focus != null -> focus.render(profile.focusedBody(), seconds, 1f)
+            stellar != null -> stellar.render(profile.stellarObject, seconds)
+            else -> null
+        }
+        if (subject != null) {
+            unscaled = subject
             canvas.drawBitmap(unscaled, null, bounds, paint)
             return Frame(bitmap, unscaled, changed = true)
         }
         val solar = checkNotNull(solar)
         val positions = solar.positions(time)
-        val changed = lastPositions != positions
+        val changed = lastPositions != positions || lastEvent != event
         if (changed) {
-            unscaled = solar.render(positions)
+            unscaled = solar.render(positions, event = event)
             canvas.drawBitmap(unscaled, null, bounds, paint)
             lastPositions = positions
+            lastEvent = event
         }
         return Frame(bitmap, unscaled, changed)
     }

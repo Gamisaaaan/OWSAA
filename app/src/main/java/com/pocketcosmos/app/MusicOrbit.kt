@@ -200,7 +200,11 @@ internal object MusicOrbit {
                     val resume = previousFrame?.let { start - it > 2 * WIDGET_IDLE_INTERVAL_MS } ?: true
                     val renderer = frames ?: WidgetFrames(context, live = true).also { frames = it }
                     val wall = System.currentTimeMillis()
-                    renderer.render(settings.value.orbitTime(wall, musicTime), profiles.value, force = resume)
+                    val activeSettings = settings.value
+                    renderer.render(
+                        activeSettings.orbitTime(wall, musicTime), profiles.value,
+                        wall = wall, settings = activeSettings, musicActive = true, force = resume
+                    )
                 }.also {
                     previousFrame = start
                     reportedFailure = false

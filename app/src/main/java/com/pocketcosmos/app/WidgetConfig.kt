@@ -14,7 +14,8 @@ import kotlinx.coroutines.flow.map
 internal enum class WidgetMode(val label: String) {
     SOLAR_SYSTEM("太陽系"),
     PLANET_FOCUS("惑星フォーカス"),
-    SPACESHIP_HUD("宇宙船HUD")
+    SPACESHIP_HUD("宇宙船HUD"),
+    STELLAR_OBJECTS("恒星・ブラックホール")
 }
 
 internal enum class ClockPosition(val label: String) {
@@ -55,7 +56,8 @@ internal data class WidgetConfig(
     val showBattery: Boolean = true,
     val showMode: Boolean = true,
     val showSpeed: Boolean = true,
-    val starDensity: StarDensity = StarDensity.NORMAL
+    val starDensity: StarDensity = StarDensity.NORMAL,
+    val stellarObject: StellarObject = StellarObject.BLACK_HOLE
 )
 
 internal fun Context.widgetConfigs() = WidgetConfigStore(applicationContext.cosmosDataStore)
@@ -131,6 +133,7 @@ private class WidgetFields(id: Int) {
     private val showMode = booleanPreferencesKey("${prefix}show_mode")
     private val speed = booleanPreferencesKey("${prefix}show_speed")
     private val stars = stringPreferencesKey("${prefix}star_density")
+    private val stellar = stringPreferencesKey("${prefix}stellar_object")
 
     fun read(preferences: Preferences): WidgetConfig = WidgetConfig(
         mode = enumOrDefault(preferences[mode], defaultWidget.mode),
@@ -143,7 +146,8 @@ private class WidgetFields(id: Int) {
         showBattery = preferences[battery] ?: defaultWidget.showBattery,
         showMode = preferences[showMode] ?: defaultWidget.showMode,
         showSpeed = preferences[speed] ?: defaultWidget.showSpeed,
-        starDensity = enumOrDefault(preferences[stars], defaultWidget.starDensity)
+        starDensity = enumOrDefault(preferences[stars], defaultWidget.starDensity),
+        stellarObject = enumOrDefault(preferences[stellar], defaultWidget.stellarObject)
     )
 
     fun write(preferences: MutablePreferences, config: WidgetConfig) {
@@ -158,6 +162,7 @@ private class WidgetFields(id: Int) {
         preferences[showMode] = config.showMode
         preferences[speed] = config.showSpeed
         preferences[stars] = config.starDensity.name
+        preferences[stellar] = config.stellarObject.name
     }
 }
 

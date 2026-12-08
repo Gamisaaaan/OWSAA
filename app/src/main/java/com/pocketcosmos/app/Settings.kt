@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +30,8 @@ internal data class CosmosSettings(
     val timeline: Timeline,
     val intervalMinutes: Int = 30,
     val musicMillis: Double = 0.0,
-    val externalMusicEnabled: Boolean = false
+    val externalMusicEnabled: Boolean = false,
+    val eventFrequency: EventFrequency = EventFrequency.OFF
 ) {
     fun orbitTime(wallMillis: Long, liveMusicOffset: Double): OrbitTime =
         OrbitTime(timeline.at(wallMillis), maxOf(musicMillis, liveMusicOffset))
@@ -47,6 +49,7 @@ internal class SettingsStore(
         val interval = intPreferencesKey("interval_minutes")
         val music = doublePreferencesKey("music_ms")
         val externalMusic = booleanPreferencesKey("external_music")
+        val eventFrequency = stringPreferencesKey("fictional_event_frequency")
     }
 
     val settings = store.data.map(::decode)
@@ -80,6 +83,10 @@ internal class SettingsStore(
         store.edit { it[Keys.externalMusic] = enabled }
     }
 
+    suspend fun setEventFrequency(frequency: EventFrequency) {
+        store.edit { it[Keys.eventFrequency] = frequency.name }
+    }
+
     private suspend fun changeTimeline(change: (Timeline) -> Timeline) {
         store.edit {
             val timeline = change(decode(it).timeline)
@@ -99,6 +106,7 @@ internal class SettingsStore(
         ),
         prefs[Keys.interval]?.takeIf { it in INTERVALS } ?: 30,
         prefs[Keys.music] ?: 0.0,
-        prefs[Keys.externalMusic] ?: false
+        prefs[Keys.externalMusic] ?: false,
+        EventFrequency.entries.firstOrNull { it.name == prefs[Keys.eventFrequency] } ?: EventFrequency.OFF
     )
 }

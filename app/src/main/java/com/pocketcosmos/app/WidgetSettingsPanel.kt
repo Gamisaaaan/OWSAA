@@ -39,6 +39,7 @@ internal fun WidgetSettingsPanel(
     sourceWidgetId: Int?,
     onSpeed: (Int) -> Unit,
     onInterval: (Int) -> Unit,
+    onEventFrequency: (EventFrequency) -> Unit,
     onChange: (Int, (WidgetConfig) -> WidgetConfig) -> Unit
 ) {
     val context = LocalContext.current
@@ -58,6 +59,7 @@ internal fun WidgetSettingsPanel(
         { if (it < 60) "${it}分" else "${it / 60}時間" }, onInterval)
     Choices("共通の公転速度", SPEEDS, settings.timeline.speed,
         { "%,d倍".format(java.util.Locale.JAPAN, it) }, onSpeed)
+    Choices("架空の宇宙イベント", EventFrequency.entries, settings.eventFrequency, { it.label }, onEventFrequency)
     Text("ホーム画面での通常更新は、省電力制御により遅れる場合があります。")
     HorizontalDivider()
 
@@ -86,6 +88,11 @@ internal fun WidgetSettingsPanel(
     if (profile.mode == WidgetMode.PLANET_FOCUS) {
         FocusChoice(profile.focusId) { focusId -> change { it.copy(focusId = focusId) } }
     }
+    if (profile.mode == WidgetMode.STELLAR_OBJECTS) {
+        Choices("表示する天体", StellarObject.entries, profile.stellarObject, { it.label }) { stellar ->
+            change { it.copy(stellarObject = stellar) }
+        }
+    }
     Choices("時計の位置", ClockPosition.entries, profile.clockPosition, { it.label }) { position ->
         change { it.copy(clockPosition = position) }
     }
@@ -96,7 +103,7 @@ internal fun WidgetSettingsPanel(
         change { it.copy(clockSize = size) }
     }
     WidgetToggle("日付と曜日", profile.showDate) { checked -> change { it.copy(showDate = checked) } }
-    if (profile.mode != WidgetMode.PLANET_FOCUS) {
+    if (profile.mode == WidgetMode.SOLAR_SYSTEM || profile.mode == WidgetMode.SPACESHIP_HUD) {
         WidgetToggle("惑星の表示", profile.showPlanets) { checked -> change { it.copy(showPlanets = checked) } }
     }
     Choices("背景の星の密度", StarDensity.entries, profile.starDensity, { it.label }) { density ->

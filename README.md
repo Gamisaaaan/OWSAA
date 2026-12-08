@@ -1,10 +1,10 @@
-# Pocket Cosmos v0.6 · 機能拡張 Phase 1
+# Pocket Cosmos v0.7 · 機能拡張 Phase 2
 
 Android 8.0（API 26）以降で動くピクセルアートの太陽系時計です。ホーム画面には太陽と8惑星、24時間表記の時刻、日付と曜日を表示します。
 
 ## インストールとウィジェットの追加
 
-すでにPocket Cosmosを使っている端末でPhase 1を試す場合は、GitHub Actionsの **Pocket-Cosmos-Phase-1-preview** を展開して `app-preview.apk` を入れます。**Pocket Cosmos Phase 1** が別アプリとして追加され、元のアプリの設定とウィジェットを残したまま試せます。プレビューの設定は独立しています。
+すでにPocket Cosmosを使っている端末でPhase 2を試す場合は、GitHub Actionsの **Pocket-Cosmos-Phase-2-preview** を展開して `app-preview.apk` を入れます。**Pocket Cosmos Phase 2** が別アプリとして追加されます。元のアプリやPhase 1のプレビューと別々に使え、設定もそれぞれ保存されます。
 
 1. スマートフォンのファイルアプリで `app-debug.apk` を開きます。確認画面が表示されたら、APKを開いたアプリに「この提供元のアプリを許可」を設定してインストールします。
 2. ホーム画面の空き場所を長押しし、**ウィジェット → Pocket Cosmos** を選びます。ウィジェットを長押しして、4×2から4×3などにサイズを変更できます。
@@ -13,15 +13,21 @@ Android 8.0（API 26）以降で動くピクセルアートの太陽系時計で
 
 ## Phase 1の使い方
 
-ホーム画面にウィジェットを置いてアプリの **ウィジェット設定** を開き、表示を変更するウィジェットを選びます。対象のウィジェットをタップしてアプリを開くと、そのウィジェットが選択されます。太陽系・惑星フォーカス・宇宙船HUDの3つのモードを、置いたウィジェットごとに選べます。
+ホーム画面にウィジェットを置いてアプリの **ウィジェット設定** を開き、表示を変更するウィジェットを選びます。対象のウィジェットをタップしてアプリを開くと、そのウィジェットが選択されます。太陽系・惑星フォーカス・恒星とブラックホール・宇宙船HUDを、置いたウィジェットごとに選べます。
 
 - 時計の位置、色、文字サイズ、日付と曜日の表示を変更できます。太陽系では惑星の表示と星の密度を切り替えられます。
 - 太陽や惑星をアプリでタップすると拡大画面が開きます。ピンチまたは拡大・縮小ボタンで倍率を変更し、衛星のボタンから衛星の拡大画面を開けます。図の大きさと衛星軌道は観賞用です。
 - 宇宙船HUDにはバッテリーの残量・充電状態とゲージを表示できます。縦長の配置では、選択中のモードと公転速度も表示できます。残量が取得できない場合は「—」を表示します。
 
-恒星・ブラックホールと架空の宇宙イベントはPhase 2の範囲です。星座、実際の天文イベント、通知、HUDの次回イベント表示はPhase 3の範囲です。
-
 天体の諸元は丸めた概算値です。[NASAの太陽データ](https://science.nasa.gov/sun/facts/) [JPLの惑星データ](https://ssd.jpl.nasa.gov/planets/phys_par.html) [JPLの衛星データ](https://ssd.jpl.nasa.gov/sats/phys_par/) [JPLの衛星軌道要素](https://ssd.jpl.nasa.gov/sats/elem/)
+
+## Phase 2の使い方
+
+- **恒星・ブラックホールを見る** から、ブラックホール、赤色矮星、赤色巨星、青色超巨星、白色矮星、中性子星、パルサーを選べます。アプリでは表示速度を変え、一時停止できます。情報パネルの物理データは代表例の概算値で、円盤や光のアニメーションは模式表現です。
+- ウィジェットの **恒星・ブラックホール** モードでは、天体を1つ選んで時計と並べて表示できます。画像は設定した間隔で更新されます。
+- **ウィジェット設定 → 架空の宇宙イベント** でOFF・少なめ・普通・多めを選べます。太陽系と宇宙船HUDに流れ星、彗星、太陽フレア、流星群、宇宙塵、オーロラ風の演出が現れます。ウィジェットでは更新時の静止画、アプリの太陽系画面ではアニメーションで表示します。出現する演出は時刻から決まり、実際の観測情報とは独立しています。
+
+星座、実際の天文イベント、通知、HUDの次回イベント表示はPhase 3の範囲です。
 
 ## 音楽と公転を同期する
 
@@ -43,15 +49,15 @@ Android 8.0（API 26）以降で動くピクセルアートの太陽系時計で
 
 ## スマートフォンからGitHub Actionsでビルド
 
-ソース一式をGitHubリポジトリの既定ブランチに登録し、ブラウザで **Actions → Android debug APK → Run workflow** を選びます。完了画面の **Artifacts → Pocket-Cosmos-debug** には `app-debug.apk`、**Pocket-Cosmos-Phase-1-preview** には `app-preview.apk` が入っています。操作ボタンが見当たらない場合は、ブラウザのPC版表示を試してください。
+ソース一式をGitHubリポジトリの既定ブランチに登録し、ブラウザで **Actions → Android debug APK → Run workflow** を選びます。完了画面の **Artifacts → Pocket-Cosmos-debug** には `app-debug.apk`、**Pocket-Cosmos-Phase-2-preview** には `app-preview.apk` が入っています。操作ボタンが見当たらない場合は、ブラウザのPC版表示を試してください。
 
-このリポジトリの **Code → Download ZIP** からソースを取得できます。ZIPを `Pocket-Cosmos-v0.6-source.zip` に改名してAndroidの `Download` に入れると、スマートフォンのTermuxから別の空リポジトリへ登録できます。`termux-setup-storage` でファイルアクセスを許可してください。
+このリポジトリの **Code → Download ZIP** からソースを取得できます。ZIPを `Pocket-Cosmos-v0.7-source.zip` に改名してAndroidの `Download` に入れると、スマートフォンのTermuxから別の空リポジトリへ登録できます。`termux-setup-storage` でファイルアクセスを許可してください。
 
 ```sh
 pkg install git gh unzip
 termux-setup-storage
 mkdir -p ~/pocket-cosmos
-unzip ~/storage/downloads/Pocket-Cosmos-v0.6-source.zip -d ~/pocket-cosmos
+unzip ~/storage/downloads/Pocket-Cosmos-v0.7-source.zip -d ~/pocket-cosmos
 cd ~/pocket-cosmos/OWSAA-main
 gh auth login --hostname github.com --git-protocol https --web --scopes workflow
 gh auth setup-git
