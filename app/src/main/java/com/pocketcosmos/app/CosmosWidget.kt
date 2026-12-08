@@ -6,29 +6,39 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import androidx.work.workDataOf
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal const val WIDGET_RETRY_MS = 1_000L
+private const val DELETED_IDS = "deleted_widget_ids"
+private const val OLD_IDS = "old_widget_ids"
+private const val RESTORED_IDS = "restored_widget_ids"
 
 class CosmosWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -45,6 +55,15 @@ class CosmosWidget : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, ids: IntArray) {
         WidgetUpdates.invalidateLayout()
+        WidgetUpdates.request(context, workDataOf(DELETED_IDS to ids))
+    }
+
+    override fun onRestored(context: Context, oldWidgetIds: IntArray, newWidgetIds: IntArray) {
+        WidgetUpdates.invalidateLayout()
+        WidgetUpdates.request(
+            context,
+            workDataOf(OLD_IDS to oldWidgetIds, RESTORED_IDS to newWidgetIds)
+        )
     }
 
     override fun onDisabled(context: Context) {
@@ -65,13 +84,32 @@ internal object WidgetUpdates {
     fun ids(context: Context): IntArray = AppWidgetManager.getInstance(context)
         .getAppWidgetIds(ComponentName(context, CosmosWidget::class.java))
 
-    fun request(context: Context, includingRemoval: Boolean = false) {
-        if (!includingRemoval && ids(context).isEmpty()) return
+    fun request(context: Context, data: Data = Data.EMPTY, includingRemoval: Boolean = false) {
+        if (data == Data.EMPTY && !includingRemoval && ids(context).isEmpty()) return
         WorkManager.getInstance(context).enqueueUniqueWork(
             "cosmos.refresh", ExistingWorkPolicy.APPEND_OR_REPLACE,
-            OneTimeWorkRequestBuilder<RefreshWidgets>().build()
+            OneTimeWorkRequestBuilder<RefreshWidgets>().setInputData(data).build()
         )
     }
+}
+
+internal fun WidgetConfig.hasLivePlanets() = mode == WidgetMode.SOLAR_SYSTEM && showPlanets
+
+internal fun hasExpandedHud(widthDp: Int, heightDp: Int) = widthDp >= 220 && heightDp >= 140
+
+internal enum class WidgetCharge { CHARGING, FULL, OTHER }
+
+internal data class WidgetBattery(val percent: Int, val charge: WidgetCharge)
+
+internal fun widgetBattery(level: Int, scale: Int, status: Int): WidgetBattery? {
+    if (scale <= 0 || level !in 0..scale) return null
+    val percent = ((level.toLong() * 100 + scale / 2) / scale).toInt()
+    val charge = when (status) {
+        BatteryManager.BATTERY_STATUS_CHARGING -> WidgetCharge.CHARGING
+        BatteryManager.BATTERY_STATUS_FULL -> WidgetCharge.FULL
+        else -> WidgetCharge.OTHER
+    }
+    return WidgetBattery(percent, charge)
 }
 
 class RefreshWidgets(context: Context, parameters: WorkerParameters) :
@@ -89,7 +127,24 @@ class RefreshWidgets(context: Context, parameters: WorkerParameters) :
     private suspend fun refresh() {
         val context = applicationContext
         val manager = AppWidgetManager.getInstance(context)
+        val configStore = context.widgetConfigs()
         val ids = WidgetUpdates.ids(context)
+        inputData.getIntArray(DELETED_IDS)?.let { deleted ->
+            configStore.remove(deleted.filter { it !in ids }.toIntArray())
+        }
+        val restored = inputData.getIntArray(RESTORED_IDS)
+        if (restored != null) {
+            configStore.restore(inputData.getIntArray(OLD_IDS) ?: intArrayOf(), restored, workId = id.toString())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                for (id in restored) {
+                    if (id in ids) {
+                        manager.updateAppWidgetOptions(id, Bundle().apply {
+                            putBoolean(AppWidgetManager.OPTION_APPWIDGET_RESTORE_COMPLETED, true)
+                        })
+                    }
+                }
+            }
+        }
         val work = WorkManager.getInstance(context)
         if (ids.isEmpty()) {
             work.cancelUniqueWork(WidgetUpdates.PERIODIC)
@@ -99,7 +154,8 @@ class RefreshWidgets(context: Context, parameters: WorkerParameters) :
         val repository = context.cosmosSettings()
         repository.initialize()
         val settings = repository.settings.first()
-        if (WidgetUpdates.PERIODIC !in tags) {
+        val periodicRun = WidgetUpdates.PERIODIC in tags
+        if (!periodicRun) {
             val periodic = PeriodicWorkRequestBuilder<RefreshWidgets>(
                 settings.intervalMinutes.toLong(), TimeUnit.MINUTES
             ).setInitialDelay(settings.intervalMinutes.toLong(), TimeUnit.MINUTES)
@@ -108,11 +164,16 @@ class RefreshWidgets(context: Context, parameters: WorkerParameters) :
             work.enqueueUniquePeriodicWork(WidgetUpdates.PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, periodic)
         }
 
+        val profiles = configStore.configs.first()
         val music = MusicOrbit.state.value
-        if (!music.active) {
-            val time = settings.orbitTime(System.currentTimeMillis(), music.offsetAt(SystemClock.elapsedRealtime()))
-            WidgetFrames(context, manager).render(time, ids)
+        val refreshIds = if (music.active && periodicRun) {
+            ids.filterNot { (profiles[it] ?: WidgetConfig()).hasLivePlanets() }.toIntArray()
+        } else {
+            ids
         }
+        val wall = System.currentTimeMillis()
+        val time = settings.orbitTime(wall, music.offsetAt(SystemClock.elapsedRealtime()))
+        WidgetFrames(context, manager).render(time, profiles, refreshIds, wall, settings, music.active)
     }
 }
 
@@ -121,51 +182,92 @@ internal class WidgetFrames(
     private val manager: AppWidgetManager = AppWidgetManager.getInstance(context),
     private val live: Boolean = false
 ) {
-    private data class Layout(val portrait: SceneSize, val landscape: SceneSize)
+    private data class ViewSize(
+        val scene: SceneSize,
+        val tall: Boolean,
+        val narrow: Boolean,
+        val canShowBattery: Boolean
+    )
+    private data class Layout(val portrait: ViewSize, val landscape: ViewSize, val profile: WidgetConfig)
+    private data class SceneKey(val size: SceneSize, val profile: WidgetConfig)
 
-    private val scenes = mutableMapOf<SceneSize, WidgetScene>()
+    private val scenes = mutableMapOf<SceneKey, WidgetScene>()
     private val retryAfter = mutableMapOf<Layout, Long>()
     private val compactLayouts = mutableSetOf<Layout>()
+    private val clicks = mutableMapOf<Int, PendingIntent>()
     private var layouts = emptyMap<Layout, IntArray>()
     private var loadedRevision: Int? = null
-    private val click = PendingIntent.getActivity(
-        context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    )
+    private var loadedProfiles: Map<Int, WidgetConfig> = emptyMap()
 
-    fun render(time: OrbitTime, ids: IntArray? = null, force: Boolean = false): Boolean {
+    fun render(
+        time: OrbitTime,
+        profiles: Map<Int, WidgetConfig>,
+        ids: IntArray? = null,
+        wall: Long = System.currentTimeMillis(),
+        settings: CosmosSettings? = null,
+        musicActive: Boolean = false,
+        force: Boolean = false
+    ): Boolean {
         val revision = WidgetUpdates.layoutRevision
-        val refreshLayout = force || loadedRevision != revision
+        val refreshLayout = force || loadedRevision != revision || loadedProfiles != profiles
         if (refreshLayout) {
-            layouts = (ids ?: WidgetUpdates.ids(context)).asList().groupBy(::layoutOf)
+            layouts = (ids ?: WidgetUpdates.ids(context)).asList()
+                .mapNotNull { id ->
+                    val profile = profiles[id] ?: WidgetConfig()
+                    if (live && !profile.hasLivePlanets()) null else id to layoutOf(id, profile)
+                }
+                .groupBy({ it.second }, { it.first })
                 .mapValues { (_, widgetIds) -> widgetIds.toIntArray() }
-            val sizes = layouts.keys.flatMap { listOf(it.portrait, it.landscape) }.toSet()
-            scenes.keys.retainAll(sizes)
+            val keys = layouts.keys.flatMap { layout ->
+                listOf(SceneKey(layout.portrait.scene, layout.profile), SceneKey(layout.landscape.scene, layout.profile))
+            }.toSet()
+            scenes.keys.retainAll(keys)
+            clicks.keys.retainAll(layouts.values.flatMap { it.asIterable() }.toSet())
             retryAfter.keys.retainAll(layouts.keys)
             compactLayouts.retainAll(layouts.keys)
             loadedRevision = revision
+            loadedProfiles = profiles
         }
-        val images = mutableMapOf<SceneSize, WidgetScene.Frame>()
-        fun frame(size: SceneSize) = images.getOrPut(size) {
-            scenes.getOrPut(size) { WidgetScene(size, live) }.frame(time)
+        val images = mutableMapOf<SceneKey, WidgetScene.Frame>()
+        fun frame(size: ViewSize, profile: WidgetConfig): WidgetScene.Frame {
+            val key = SceneKey(size.scene, profile)
+            return images.getOrPut(key) {
+                scenes.getOrPut(key) { WidgetScene(key.size, key.profile, live) }.frame(time, wall)
+            }
         }
+
+        // Read the sticky broadcast at most once per normal refresh, and only for a visible gauge.
+        val battery = if (!live && layouts.keys.any { layout ->
+            layout.profile.mode == WidgetMode.SPACESHIP_HUD && layout.profile.showBattery &&
+                (layout.portrait.canShowBattery || layout.landscape.canShowBattery)
+        }) readBattery() else null
+
         val now = SystemClock.elapsedRealtime()
         for ((layout, widgetIds) in layouts) {
             val retryAt = retryAfter[layout]
             if (!refreshLayout && retryAt != null && now < retryAt) continue
-            val portrait = frame(layout.portrait)
-            val landscape = frame(layout.landscape)
+            val portrait = frame(layout.portrait, layout.profile)
+            val landscape = frame(layout.landscape, layout.profile)
             if (!refreshLayout && retryAt == null && !portrait.changed && !landscape.changed) continue
 
             fun send(compact: Boolean) {
-                val portraitView = makeViews(if (compact) portrait.unscaled else portrait.bitmap)
-                val views = if (layout.portrait == layout.landscape) {
-                    portraitView
-                } else {
-                    val landscapeView = makeViews(if (compact) landscape.unscaled else landscape.bitmap)
-                    RemoteViews(landscapeView, portraitView)
+                for (id in widgetIds) {
+                    val tap = clicks.getOrPut(id) { widgetClick(id) }
+                    val portraitView = makeViews(
+                        if (compact) portrait.unscaled else portrait.bitmap,
+                        layout.portrait, layout.profile, tap, battery, settings, musicActive
+                    )
+                    val views = if (layout.portrait == layout.landscape) {
+                        portraitView
+                    } else {
+                        val landscapeView = makeViews(
+                            if (compact) landscape.unscaled else landscape.bitmap,
+                            layout.landscape, layout.profile, tap, battery, settings, musicActive
+                        )
+                        RemoteViews(landscapeView, portraitView)
+                    }
+                    manager.updateAppWidget(id, views)
                 }
-                manager.updateAppWidget(widgetIds, views)
             }
             try {
                 try {
@@ -185,25 +287,144 @@ internal class WidgetFrames(
         return layouts.isNotEmpty()
     }
 
-    private fun makeViews(bitmap: Bitmap) = RemoteViews(context.packageName, R.layout.cosmos_widget).apply {
+    private fun makeViews(
+        bitmap: Bitmap,
+        size: ViewSize,
+        profile: WidgetConfig,
+        tap: PendingIntent,
+        battery: WidgetBattery?,
+        settings: CosmosSettings?,
+        musicActive: Boolean
+    ) = RemoteViews(context.packageName, R.layout.cosmos_widget).apply {
         setImageViewBitmap(R.id.solar_image, bitmap)
-        setOnClickPendingIntent(R.id.widget_root, click)
+        setOnClickPendingIntent(R.id.widget_root, tap)
+
+        val bottom = profile.clockPosition == ClockPosition.BOTTOM_LEFT ||
+            profile.clockPosition == ClockPosition.BOTTOM_RIGHT
+        val right = profile.clockPosition == ClockPosition.TOP_RIGHT ||
+            profile.clockPosition == ClockPosition.BOTTOM_RIGHT
+        show(R.id.widget_clock_top_space, bottom)
+        show(R.id.widget_clock_bottom_space, !bottom)
+        show(R.id.widget_clock_left_space, right)
+        show(R.id.widget_clock_right_space, !right)
+        setTextColor(R.id.widget_time, profile.clockColor.color)
+        setTextColor(R.id.widget_date, profile.clockColor.dateColor)
+        setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_SP, profile.clockSize.timeSp)
+        setTextViewTextSize(R.id.widget_date, TypedValue.COMPLEX_UNIT_SP, profile.clockSize.dateSp)
+        show(R.id.widget_date, profile.showDate)
+
+        val focus = profile.takeIf { it.mode == WidgetMode.PLANET_FOCUS }?.focusedBody()
+        show(R.id.widget_focus_name, focus != null)
+        if (focus != null) setTextViewText(R.id.widget_focus_name, focus.name)
+
+        val hud = profile.mode == WidgetMode.SPACESHIP_HUD
+        show(R.id.widget_hud_outline, hud)
+        val showBattery = hud && size.canShowBattery && profile.showBattery
+        val showMode = hud && size.tall && profile.showMode
+        val showSpeed = hud && size.tall && profile.showSpeed
+        val showHudPanel = showBattery || showMode || showSpeed
+        show(R.id.widget_hud, showHudPanel)
+        if (showHudPanel) {
+            show(R.id.widget_hud_top_space, !bottom)
+            show(R.id.widget_hud_bottom_space, bottom)
+            show(R.id.widget_battery_panel, showBattery)
+            show(R.id.widget_mode_text, showMode)
+            show(R.id.widget_speed_text, showSpeed)
+            if (showBattery) {
+                setTextViewText(
+                    R.id.widget_battery_text,
+                    if (battery == null) "電池 —" else {
+                        val chargeText = when (battery.charge) {
+                            WidgetCharge.CHARGING -> " 充電中"
+                            WidgetCharge.FULL -> " 満充電"
+                            WidgetCharge.OTHER -> ""
+                        }
+                        val label = if (size.narrow) "" else "電池 "
+                        "$label${battery.percent}%$chargeText"
+                    }
+                )
+                show(R.id.widget_battery_gauge, battery != null)
+                if (battery != null) setProgressBar(R.id.widget_battery_gauge, 100, battery.percent, false)
+            }
+            if (showMode) {
+                val label = if (size.narrow) "宇宙船HUD" else "モード 宇宙船HUD"
+                setTextViewText(R.id.widget_mode_text, label)
+            }
+            if (showSpeed) {
+                val speed = settings?.timeline?.speed
+                val label = if (size.narrow) "" else "速度 "
+                val value = when {
+                    musicActive -> "可変"
+                    settings?.timeline?.paused == true -> "停止中"
+                    speed != null -> "${speed}倍"
+                    else -> "—"
+                }
+                setTextViewText(R.id.widget_speed_text, "$label$value")
+            }
+        }
     }
 
-    private fun layoutOf(id: Int): Layout {
+    private fun RemoteViews.show(id: Int, visible: Boolean) {
+        setViewVisibility(id, if (visible) View.VISIBLE else View.GONE)
+    }
+
+    private fun widgetClick(id: Int): PendingIntent = PendingIntent.getActivity(
+        context, id, Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    private fun readBattery(): WidgetBattery? {
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val status = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        return widgetBattery(level, scale, status)
+    }
+
+    private fun layoutOf(id: Int, profile: WidgetConfig): Layout {
         val options = manager.getAppWidgetOptions(id)
         val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
         val maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minWidth)
         val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 100)
         val maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight)
-        return Layout(SceneSize.widget(minWidth, maxHeight), SceneSize.widget(maxWidth, minHeight))
+        return Layout(viewSize(minWidth, maxHeight, profile), viewSize(maxWidth, minHeight, profile), profile)
+    }
+
+    private fun viewSize(width: Int, height: Int, profile: WidgetConfig): ViewSize {
+        // Launcher options report dp dimensions, not a grid cell count.
+        val clockSp = profile.clockSize.timeSp + if (profile.showDate) profile.clockSize.dateSp else 0f
+        val clockHeight = clockSp * context.resources.configuration.fontScale * 1.15f
+        return ViewSize(
+            SceneSize.widget(width, height),
+            hasExpandedHud(width, height),
+            width < 260,
+            canShowBattery = height >= clockHeight + 40f
+        )
     }
 }
 
-private class WidgetScene(size: SceneSize, live: Boolean) {
+private fun WidgetConfig.focusedBody() = CelestialCatalog.find(focusId) ?: CelestialCatalog.sun
+
+private class WidgetScene(size: SceneSize, private val profile: WidgetConfig, live: Boolean) {
     data class Frame(val bitmap: Bitmap, val unscaled: Bitmap, val changed: Boolean)
 
-    private val scene = SolarScene(size, widget = true)
+    private val focus = if (profile.mode == WidgetMode.PLANET_FOCUS) {
+        FocusScene(size, starDensity = profile.starDensity.multiplier)
+    } else {
+        null
+    }
+    private val solar = if (focus == null) {
+        SolarScene(
+            size,
+            widget = true,
+            starDensity = profile.starDensity.multiplier,
+            showPlanets = profile.showPlanets
+        )
+    } else {
+        null
+    }
     // The complete scene is opaque. A 16-bit live frame keeps the 2× pixel artwork at half the size.
     private val bitmap = Bitmap.createBitmap(
         size.width * 2, size.height * 2,
@@ -215,11 +436,17 @@ private class WidgetScene(size: SceneSize, live: Boolean) {
     private var lastPositions: List<Pair<Int, Int>>? = null
     private lateinit var unscaled: Bitmap
 
-    fun frame(time: OrbitTime): Frame {
-        val positions = scene.positions(time)
+    fun frame(time: OrbitTime, wall: Long): Frame {
+        if (focus != null) {
+            unscaled = focus.render(profile.focusedBody(), wall / 1000.0, 1f)
+            canvas.drawBitmap(unscaled, null, bounds, paint)
+            return Frame(bitmap, unscaled, changed = true)
+        }
+        val solar = checkNotNull(solar)
+        val positions = solar.positions(time)
         val changed = lastPositions != positions
         if (changed) {
-            unscaled = scene.render(positions)
+            unscaled = solar.render(positions)
             canvas.drawBitmap(unscaled, null, bounds, paint)
             lastPositions = positions
         }

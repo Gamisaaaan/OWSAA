@@ -1,21 +1,188 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root" android:layout_width="match_parent"
-    android:layout_height="match_parent" android:background="#090B21">
-    <ImageView android:id="@+id/solar_image" android:layout_width="match_parent"
-        android:layout_height="match_parent" android:scaleType="fitXY"
-        android:src="@drawable/cosmos_preview" android:importantForAccessibility="no"/>
-    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_gravity="top|start" android:layout_margin="6dp"
-        android:orientation="vertical" android:background="#E810142D"
-        android:paddingStart="6dp" android:paddingEnd="6dp"
-        android:paddingTop="3dp" android:paddingBottom="3dp">
-        <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:format12Hour="HH:mm" android:format24Hour="HH:mm"
-            android:includeFontPadding="false" android:fontFamily="@font/cosmos_pixel"
-            android:textSize="22sp" android:textColor="#FFF3C7"/>
-        <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:format12Hour="MM/dd EEE" android:format24Hour="MM/dd EEE"
-            android:includeFontPadding="false" android:fontFamily="@font/cosmos_pixel"
-            android:textSize="12sp" android:textColor="#C4D4FF"/>
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#090B21"
+    android:layoutDirection="ltr">
+
+    <ImageView
+        android:id="@+id/solar_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/cosmos_preview" />
+
+    <FrameLayout
+        android:id="@+id/widget_hud_outline"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_margin="3dp"
+        android:background="@drawable/widget_hud_outline"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/widget_hud"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="6dp"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/widget_hud_top_space"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_hud_panel"
+            android:orientation="horizontal"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="4dp">
+
+            <LinearLayout
+                android:id="@+id/widget_battery_panel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_battery_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:drawablePadding="4dp"
+                    android:drawableStart="@drawable/widget_battery_icon"
+                    android:fontFamily="@font/cosmos_pixel"
+                    android:textColor="#B5F7DC"
+                    android:textSize="11sp" />
+
+                <ProgressBar
+                    android:id="@+id/widget_battery_gauge"
+                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="4dp"
+                    android:layout_marginTop="1dp"
+                    android:importantForAccessibility="no"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progressBackgroundTint="#344E53"
+                    android:progressTint="#8AE9BD" />
+
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/widget_mode_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:fontFamily="@font/cosmos_pixel"
+                android:textColor="#B5F7DC"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/widget_speed_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/cosmos_pixel"
+                android:textColor="#B5F7DC"
+                android:textSize="11sp" />
+
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/widget_hud_bottom_space"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:visibility="gone" />
+
     </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="6dp">
+
+        <FrameLayout
+            android:id="@+id/widget_clock_top_space"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/widget_clock_left_space"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="#E810142D"
+                android:orientation="vertical"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="3dp">
+
+                <TextClock
+                    android:id="@+id/widget_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/cosmos_pixel"
+                    android:format12Hour="HH:mm"
+                    android:format24Hour="HH:mm"
+                    android:includeFontPadding="false"
+                    android:textColor="#FFF3C7"
+                    android:textSize="22sp" />
+
+                <TextClock
+                    android:id="@+id/widget_date"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/cosmos_pixel"
+                    android:format12Hour="MM/dd EEE"
+                    android:format24Hour="MM/dd EEE"
+                    android:includeFontPadding="false"
+                    android:textColor="#C4D4FF"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/widget_focus_name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/cosmos_pixel"
+                    android:textColor="#C4D4FF"
+                    android:textSize="10sp"
+                    android:visibility="gone" />
+
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/widget_clock_right_space"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/widget_clock_bottom_space"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+    </LinearLayout>
+
 </FrameLayout>

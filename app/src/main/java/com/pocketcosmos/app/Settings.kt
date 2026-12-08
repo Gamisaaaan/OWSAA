@@ -23,7 +23,7 @@ internal fun <T> Flow<T>.retrySettingsRead(): Flow<T> = retryWhen { error, _ ->
     true
 }
 
-private val Context.cosmosDataStore by preferencesDataStore("pocket_cosmos")
+internal val Context.cosmosDataStore by preferencesDataStore("pocket_cosmos")
 internal fun Context.cosmosSettings() = SettingsStore(applicationContext.cosmosDataStore)
 internal data class CosmosSettings(
     val timeline: Timeline,

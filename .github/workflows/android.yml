@@ -25,3 +25,9 @@ jobs:
           name: Pocket-Cosmos-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - run: ./gradlew assemblePreview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pocket-Cosmos-Phase-1-preview
+          path: app/build/outputs/apk/preview/app-preview.apk
+          if-no-files-found: error

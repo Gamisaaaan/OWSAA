@@ -136,6 +136,11 @@ internal object MusicOrbit {
         store.initialize()
         val settings = MutableStateFlow(store.settings.first())
         val settingsUpdates = launch { store.settings.retrySettingsRead().collect { settings.value = it } }
+        val configStore = context.widgetConfigs()
+        val profiles = MutableStateFlow(configStore.configs.first())
+        val profilesUpdates = launch {
+            configStore.configs.retrySettingsRead().collect { profiles.value = it }
+        }
         val start = SystemClock.elapsedRealtime()
         var savedAt = start
         var snapshot = MusicOrbitSnapshot(
@@ -145,8 +150,9 @@ internal object MusicOrbit {
             rate = initialRate
         )
         motion.value = snapshot
-        val widgetUpdates = launch { renderWidgetFrames(context, settings) }
+        val widgetUpdates = launch { renderWidgetFrames(context, settings, profiles) }
         try {
+            WidgetUpdates.request(context)
             while (true) {
                 val now = SystemClock.elapsedRealtime()
                 val rate = nextRate(snapshot, now) ?: break
@@ -160,6 +166,7 @@ internal object MusicOrbit {
                 delay((SAMPLE_INTERVAL_MS - elapsed).coerceAtLeast(1))
             }
         } finally {
+            profilesUpdates.cancel()
             settingsUpdates.cancel()
             val final = snapshot.stopped(SystemClock.elapsedRealtime())
             withContext(NonCancellable) {
@@ -171,7 +178,11 @@ internal object MusicOrbit {
         }
     }
 
-    private suspend fun renderWidgetFrames(context: Context, settings: MutableStateFlow<CosmosSettings>) {
+    private suspend fun renderWidgetFrames(
+        context: Context,
+        settings: MutableStateFlow<CosmosSettings>,
+        profiles: MutableStateFlow<Map<Int, WidgetConfig>>
+    ) {
         val power = context.getSystemService(PowerManager::class.java)
         var frames: WidgetFrames? = null
         var previousFrame: Long? = null
@@ -188,7 +199,8 @@ internal object MusicOrbit {
                     val musicTime = motion.value.offsetAt(SystemClock.elapsedRealtime())
                     val resume = previousFrame?.let { start - it > 2 * WIDGET_IDLE_INTERVAL_MS } ?: true
                     val renderer = frames ?: WidgetFrames(context, live = true).also { frames = it }
-                    renderer.render(settings.value.orbitTime(System.currentTimeMillis(), musicTime), force = resume)
+                    val wall = System.currentTimeMillis()
+                    renderer.render(settings.value.orbitTime(wall, musicTime), profiles.value, force = resume)
                 }.also {
                     previousFrame = start
                     reportedFailure = false

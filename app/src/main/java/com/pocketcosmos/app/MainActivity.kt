@@ -1,6 +1,8 @@
 package com.pocketcosmos.app
 
+import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.OpenableColumns
@@ -11,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -87,11 +90,14 @@ private val pixel = FontFamily(Font(R.font.cosmos_pixel))
 
 class MainActivity : ComponentActivity() {
     private var pendingTrack: Job? = null
+    private var sourceWidgetId by mutableStateOf<Int?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        sourceWidgetId = intent.widgetId()
         enableEdgeToEdge()
         val repository = cosmosSettings()
+        val widgetStore = widgetConfigs()
         setContent {
             val settingsFlow = remember(repository) { repository.settings.retrySettingsRead() }
             val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = null)
@@ -150,8 +156,9 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = cosmosColors) {
                 Scaffold { padding ->
                     Surface(Modifier.fillMaxSize().padding(padding), color = cosmosColors.background) {
+                        val screenScroll = rememberScrollState()
                         Column(
-                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                            Modifier.fillMaxSize().verticalScroll(screenScroll).padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Text("POCKET COSMOS", style = MaterialTheme.typography.headlineSmall, fontFamily = pixel)
@@ -162,11 +169,20 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 Simulator(
                                     current,
+                                    sourceWidgetId = sourceWidgetId,
+                                    screenScroll = screenScroll,
                                     onSpeed = { speed -> update { repository.setSpeed(speed) } },
                                     onPause = { update { repository.togglePaused() } },
                                     onInterval = { minutes -> update { repository.setInterval(minutes) } },
                                     onExternalMusicEnabled = { enabled ->
                                         update { repository.setExternalMusicEnabled(enabled) }
+                                    },
+                                    onWidgetChange = { id, transform ->
+                                        update {
+                                            if (id in WidgetUpdates.ids(this@MainActivity)) {
+                                                widgetStore.update(id, transform)
+                                            }
+                                        }
                                     },
                                     onChooseTrack = { audioPicker.launch(arrayOf("audio/*")) },
                                     onStopMusic = {
@@ -181,39 +197,65 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        sourceWidgetId = intent.widgetId()
+    }
+
+    private fun Intent.widgetId(): Int? = getIntExtra(
+        AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID
+    ).takeUnless { it == AppWidgetManager.INVALID_APPWIDGET_ID }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Simulator(
     settings: CosmosSettings,
+    sourceWidgetId: Int?,
+    screenScroll: ScrollState,
     onSpeed: (Int) -> Unit,
     onPause: () -> Unit,
     onInterval: (Int) -> Unit,
     onExternalMusicEnabled: (Boolean) -> Unit,
+    onWidgetChange: (Int, (WidgetConfig) -> WidgetConfig) -> Unit,
     onChooseTrack: () -> Unit,
     onStopMusic: () -> Unit
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf(Planet.EARTH) }
+    var focusHistory by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val focusId = focusHistory.lastOrNull()
+    fun openFocus(id: String) {
+        if (focusId != id) focusHistory = ArrayList(focusHistory + id)
+    }
+    LaunchedEffect(focusId, showSettings) { screenScroll.scrollTo(0) }
+    val body = focusId?.let(CelestialCatalog::find)
+    if (body != null) {
+        BodyFocusScreen(body, onSelect = { openFocus(it.id) }, onBack = {
+            focusHistory = ArrayList(focusHistory.dropLast(1))
+        })
+        return
+    }
+
     val music = MusicOrbit.state.collectAsStateWithLifecycle()
     val musicActive by remember(music) { derivedStateOf { music.value.active } }
     if (showSettings) {
         TextButton(onClick = { showSettings = false }) { Text("シミュレーターへ戻る") }
         BackHandler { showSettings = false }
-        Text("ウィジェット設定", style = MaterialTheme.typography.titleLarge)
-        Text("通常時の惑星画像の更新間隔")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            INTERVALS.forEach { minutes ->
-                val label = if (minutes < 60) "${minutes}分" else "${minutes / 60}時間"
-                FilterChip(settings.intervalMinutes == minutes, { onInterval(minutes) }, { Text(label) })
-            }
-        }
-        Text("音楽の再生中は、ウィジェットの惑星が短い間隔で動きます。通常時は省電力制御により更新が遅れる場合があります。")
+        WidgetSettingsPanel(settings, sourceWidgetId, onSpeed, onInterval, onWidgetChange)
         return
     }
 
-    PlanetCanvas(settings, music, selected) { selected = it }
+    PlanetCanvas(
+        settings, music, selected,
+        onSelect = { planet ->
+            selected = planet
+            openFocus(CelestialCatalog.forPlanet(planet).id)
+        },
+        onSelectSun = { openFocus(CelestialCatalog.sun.id) }
+    )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Button(onClick = onPause, enabled = !musicActive) {
             Text(if (settings.timeline.paused) "再開" else "一時停止")
@@ -234,8 +276,16 @@ private fun Simulator(
     }
     Text("惑星をタップして詳細を表示")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(false, { openFocus(CelestialCatalog.sun.id) }, { Text("太陽") })
         Planet.entries.forEach { planet ->
-            FilterChip(selected == planet, { selected = planet }, { Text(planet.japaneseName) })
+            FilterChip(
+                selected == planet,
+                {
+                    selected = planet
+                    openFocus(CelestialCatalog.forPlanet(planet).id)
+                },
+                { Text(planet.japaneseName) }
+            )
         }
     }
     Card(
@@ -246,6 +296,7 @@ private fun Simulator(
             Text(selected.japaneseName, style = MaterialTheme.typography.titleLarge)
             Text("公転周期 ${selected.periodDays} 日　平均直径 ${selected.diameterKm} km")
             Text(selected.detail)
+            TextButton(onClick = { openFocus(CelestialCatalog.forPlanet(selected).id) }) { Text("拡大して見る") }
         }
     }
 }
@@ -354,7 +405,8 @@ private fun PlanetCanvas(
     settings: CosmosSettings,
     music: State<MusicOrbitSnapshot>,
     selected: Planet,
-    onSelect: (Planet) -> Unit
+    onSelect: (Planet) -> Unit,
+    onSelectSun: () -> Unit
 ) {
     val owner = LocalLifecycleOwner.current
     val scene = remember { SolarScene(SceneSize.Simulator) }
@@ -368,6 +420,7 @@ private fun PlanetCanvas(
         derivedStateOf(structuralEqualityPolicy()) { scene.positions(orbitTime) }
     }
     val select by rememberUpdatedState(onSelect)
+    val selectSun by rememberUpdatedState(onSelectSun)
     val musicActive by remember(music) { derivedStateOf { music.value.active } }
     val animate = !settings.timeline.paused || musicActive
     LaunchedEffect(owner, animate) {
@@ -391,11 +444,13 @@ private fun PlanetCanvas(
             .semantics { contentDescription = "太陽と8惑星の軌道図" }
             .pointerInput(scene, music) {
                 detectTapGestures { offset ->
-                    scene.hit(
-                        offset.x * scene.size.width / size.width,
-                        offset.y * scene.size.height / size.height,
-                        orbitTime
-                    )?.let(select)
+                    val x = offset.x * scene.size.width / size.width
+                    val y = offset.y * scene.size.height / size.height
+                    val planet = scene.hit(x, y, orbitTime)
+                    val dx = x - scene.size.width / 2f
+                    val dy = y - scene.size.height / 2f
+                    if (planet != null) select(planet)
+                    else if (dx * dx + dy * dy <= 16 * 16) selectSun()
                 }
             }
     ) {

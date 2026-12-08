@@ -1,0 +1,46 @@
+package com.pocketcosmos.app
+
+import android.os.BatteryManager
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WidgetPresentationTest {
+    @Test
+    fun unavailableBatteryValuesDoNotBecomeZeroPercent() {
+        assertNull(widgetBattery(-1, 100, BatteryManager.BATTERY_STATUS_UNKNOWN))
+        assertNull(widgetBattery(50, 0, BatteryManager.BATTERY_STATUS_UNKNOWN))
+        assertNull(widgetBattery(101, 100, BatteryManager.BATTERY_STATUS_UNKNOWN))
+    }
+
+    @Test
+    fun batteryGaugeUsesScaleAndRetainsChargingStatus() {
+        assertEquals(
+            WidgetBattery(63, WidgetCharge.CHARGING),
+            widgetBattery(5, 8, BatteryManager.BATTERY_STATUS_CHARGING)
+        )
+        assertEquals(
+            WidgetBattery(100, WidgetCharge.FULL),
+            widgetBattery(8, 8, BatteryManager.BATTERY_STATUS_FULL)
+        )
+    }
+
+    @Test
+    fun expandedHudAllowsTheTypicalFourByThreeHeight() {
+        assertFalse(hasExpandedHud(250, 100))
+        assertFalse(hasExpandedHud(340, 124))
+        assertFalse(hasExpandedHud(160, 190))
+        assertTrue(hasExpandedHud(250, 150))
+        assertTrue(hasExpandedHud(340, 170))
+    }
+
+    @Test
+    fun onlySolarSystemWithVisiblePlanetsUsesLiveFrames() {
+        assertTrue(WidgetConfig().hasLivePlanets())
+        assertFalse(WidgetConfig(showPlanets = false).hasLivePlanets())
+        assertFalse(WidgetConfig(mode = WidgetMode.PLANET_FOCUS).hasLivePlanets())
+        assertFalse(WidgetConfig(mode = WidgetMode.SPACESHIP_HUD).hasLivePlanets())
+    }
+}

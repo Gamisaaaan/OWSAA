@@ -10,7 +10,9 @@ import kotlin.random.Random
 internal class SolarScene(
     val size: SceneSize,
     private val widget: Boolean = false,
-    private val orbit: Orbit = CircularOrbit
+    private val orbit: Orbit = CircularOrbit,
+    starDensity: Float = 1f,
+    showPlanets: Boolean = true
 ) {
     private val centerX = size.width * if (widget) .61 else .5
     private val centerY = size.height * if (widget) .55 else .5
@@ -18,7 +20,8 @@ internal class SolarScene(
     private val outerY = size.height * .38
     private val paint = Paint()
     private val background = bitmap()
-    private val layers = Planet.entries.associateWith(::sprite)
+    private val planets = if (showPlanets) Planet.entries else emptyList()
+    private val layers = planets.associateWith(::sprite)
     private val sun = sprite(null)
     private val raster = bitmap()
     private val rasterCanvas = Canvas(raster)
@@ -35,7 +38,7 @@ internal class SolarScene(
             dot(canvas, x, y, nebula[i % nebula.size], if (i % 7 == 0) 3 else 2)
         }
         val stars = intArrayOf(0x3C4677, 0x6476A7, 0xAFB9E0, 0xE9D4AF)
-        repeat(size.width * size.height / 220) { i ->
+        repeat((size.width * size.height / 220 * starDensity).roundToInt()) { i ->
             val x = random.nextInt(size.width)
             val y = random.nextInt(size.height)
             dot(canvas, x, y, stars[i % stars.size])
@@ -45,7 +48,7 @@ internal class SolarScene(
                 dot(canvas, x, y, 0xFFFFFF)
             }
         }
-        Planet.entries.forEach { planet ->
+        planets.forEach { planet ->
             val dots = 24 + planet.ordinal * 18
             repeat(dots) { i ->
                 val (x, y) = position(planet, 2 * PI * i / dots)
@@ -62,7 +65,7 @@ internal class SolarScene(
     }
 
     fun hit(x: Float, y: Float, time: OrbitTime): Planet? =
-        Planet.entries.map { planet ->
+        planets.map { planet ->
             val (px, py) = position(planet, time.angleFor(planet))
             val dx = px - x
             val dy = py - y
@@ -73,7 +76,7 @@ internal class SolarScene(
         }.minByOrNull { it.second }?.first
 
     fun positions(time: OrbitTime): List<Pair<Int, Int>> =
-        Planet.entries.map { position(it, time.angleFor(it)) }
+        planets.map { position(it, time.angleFor(it)) }
 
     fun render(positions: List<Pair<Int, Int>>, selected: Planet? = null): Bitmap {
         rasterCanvas.drawBitmap(background, 0f, 0f, null)
@@ -81,7 +84,7 @@ internal class SolarScene(
             sun, (centerX.roundToInt() - sun.width / 2).toFloat(),
             (centerY.roundToInt() - sun.height / 2).toFloat(), null
         )
-        Planet.entries.forEach { planet ->
+        planets.forEach { planet ->
             val (x, y) = positions[planet.ordinal]
             val layer = layers.getValue(planet)
             rasterCanvas.drawBitmap(layer, (x - layer.width / 2).toFloat(), (y - layer.height / 2).toFloat(), null)
