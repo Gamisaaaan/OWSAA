@@ -17,7 +17,7 @@ internal class SolarScene(
     private val centerX = size.width * if (widget) .61 else .5
     private val centerY = size.height * if (widget) .55 else .5
     private val outerX = size.width * if (widget) .34 else .44
-    private val outerY = size.height * .38
+    private val outerY = minOf(size.height * .38, size.height - centerY - 6.0)
     private val paint = Paint()
     private val background = bitmap()
     private val planets = if (showPlanets) Planet.entries else emptyList()

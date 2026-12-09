@@ -74,7 +74,7 @@ internal data class SceneSize(val width: Int, val height: Int) {
 
         fun widget(widthDp: Int, heightDp: Int): SceneSize {
             val aspect = widthDp.coerceAtLeast(1).toDouble() / heightDp.coerceAtLeast(1)
-            return SceneSize(240, (240 / aspect).toInt().coerceIn(68, 240))
+            return SceneSize(240, (240 / aspect).toInt().coerceIn(32, 240))
         }
     }
 }

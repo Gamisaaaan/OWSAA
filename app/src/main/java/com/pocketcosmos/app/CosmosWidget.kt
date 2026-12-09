@@ -99,6 +99,38 @@ internal fun WidgetConfig.hasLivePlanets() = mode == WidgetMode.SOLAR_SYSTEM && 
 
 internal fun hasExpandedHud(widthDp: Int, heightDp: Int) = widthDp >= 220 && heightDp >= 140
 
+internal data class WidgetViewSize(
+    val scene: SceneSize,
+    val short: Boolean,
+    val tall: Boolean,
+    val narrow: Boolean,
+    val clockScale: Float,
+    val canShowBattery: Boolean,
+    val canShowAstronomyEvent: Boolean
+)
+
+internal fun widgetViewSize(widthDp: Int, heightDp: Int, fontScale: Float, profile: WidgetConfig): WidgetViewSize {
+    // Launchers report space in dp, including for grids with different cell sizes.
+    val short = heightDp < 80
+    val tall = hasExpandedHud(widthDp, heightDp)
+    val clockSp = profile.clockSize.timeSp + if (profile.showDate) profile.clockSize.dateSp else 0f
+    val clockHeight = clockSp * fontScale * 1.15f
+    val metricSp = if (profile.showBattery || profile.showMode || profile.showSpeed) 37f else 22f
+    // Reserve the short clock panel's 3dp outer and 2dp inner padding on each edge.
+    val clockScale = if (short) {
+        ((heightDp - 10f) / (profile.clockSize.timeSp * fontScale * 1.2f)).coerceIn(.25f, 1f)
+    } else 1f
+    return WidgetViewSize(
+        scene = SceneSize.widget(widthDp, heightDp),
+        short = short,
+        tall = tall,
+        narrow = widthDp < 260,
+        clockScale = clockScale,
+        canShowBattery = !short && heightDp >= clockHeight + 40f,
+        canShowAstronomyEvent = tall && heightDp >= clockHeight + metricSp * fontScale + 22f
+    )
+}
+
 internal enum class WidgetCharge { CHARGING, FULL, OTHER }
 
 internal data class WidgetBattery(val percent: Int, val charge: WidgetCharge)
@@ -184,14 +216,7 @@ internal class WidgetFrames(
     private val manager: AppWidgetManager = AppWidgetManager.getInstance(context),
     private val live: Boolean = false
 ) {
-    private data class ViewSize(
-        val scene: SceneSize,
-        val tall: Boolean,
-        val narrow: Boolean,
-        val canShowBattery: Boolean,
-        val canShowAstronomyEvent: Boolean
-    )
-    private data class Layout(val portrait: ViewSize, val landscape: ViewSize, val profile: WidgetConfig)
+    private data class Layout(val portrait: WidgetViewSize, val landscape: WidgetViewSize, val profile: WidgetConfig)
     private data class SceneKey(val size: SceneSize, val profile: WidgetConfig)
 
     private val scenes = mutableMapOf<SceneKey, WidgetScene>()
@@ -233,7 +258,7 @@ internal class WidgetFrames(
         }
         val images = mutableMapOf<SceneKey, WidgetScene.Frame>()
         val event = settings?.let { cosmicEventAt(wall, it.eventFrequency, animated = false) }
-        fun frame(size: ViewSize, profile: WidgetConfig): WidgetScene.Frame {
+        fun frame(size: WidgetViewSize, profile: WidgetConfig): WidgetScene.Frame {
             val key = SceneKey(size.scene, profile)
             return images.getOrPut(key) {
                 scenes.getOrPut(key) { WidgetScene(key.size, key.profile, live) }.frame(time, wall, event)
@@ -298,14 +323,16 @@ internal class WidgetFrames(
 
     private fun makeViews(
         bitmap: Bitmap,
-        size: ViewSize,
+        size: WidgetViewSize,
         profile: WidgetConfig,
         tap: PendingIntent,
         battery: WidgetBattery?,
         settings: CosmosSettings?,
         musicActive: Boolean,
         nextAstronomyEvent: String?
-    ) = RemoteViews(context.packageName, R.layout.cosmos_widget).apply {
+    ) = RemoteViews(
+        context.packageName, if (size.short) R.layout.cosmos_widget_compact else R.layout.cosmos_widget
+    ).apply {
         setImageViewBitmap(R.id.solar_image, bitmap)
         setOnClickPendingIntent(R.id.widget_root, tap)
 
@@ -319,9 +346,13 @@ internal class WidgetFrames(
         show(R.id.widget_clock_right_space, !right)
         setTextColor(R.id.widget_time, profile.clockColor.color)
         setTextColor(R.id.widget_date, profile.clockColor.dateColor)
-        setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_SP, profile.clockSize.timeSp)
-        setTextViewTextSize(R.id.widget_date, TypedValue.COMPLEX_UNIT_SP, profile.clockSize.dateSp)
+        setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_SP, profile.clockSize.timeSp * size.clockScale)
+        setTextViewTextSize(R.id.widget_date, TypedValue.COMPLEX_UNIT_SP, profile.clockSize.dateSp * size.clockScale)
         show(R.id.widget_date, profile.showDate)
+
+        val hud = profile.mode == WidgetMode.SPACESHIP_HUD
+        show(R.id.widget_hud_outline, hud)
+        if (size.short) return@apply
 
         val subject = when (profile.mode) {
             WidgetMode.PLANET_FOCUS -> profile.focusedBody().name
@@ -332,8 +363,6 @@ internal class WidgetFrames(
         show(R.id.widget_focus_name, subject != null)
         if (subject != null) setTextViewText(R.id.widget_focus_name, subject)
 
-        val hud = profile.mode == WidgetMode.SPACESHIP_HUD
-        show(R.id.widget_hud_outline, hud)
         val showBattery = hud && size.canShowBattery && profile.showBattery
         val showMode = hud && size.tall && profile.showMode
         val showSpeed = hud && size.tall && profile.showSpeed
@@ -394,6 +423,7 @@ internal class WidgetFrames(
 
     private fun widgetClick(id: Int): PendingIntent = PendingIntent.getActivity(
         context, id, Intent(context, MainActivity::class.java)
+            .setAction("com.pocketcosmos.app.OPEN_WIDGET")
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -422,22 +452,11 @@ internal class WidgetFrames(
         val maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minWidth)
         val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 100)
         val maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight)
-        return Layout(viewSize(minWidth, maxHeight, profile), viewSize(maxWidth, minHeight, profile), profile)
-    }
-
-    private fun viewSize(width: Int, height: Int, profile: WidgetConfig): ViewSize {
-        // Launcher options report dp dimensions, not a grid cell count.
-        val clockSp = profile.clockSize.timeSp + if (profile.showDate) profile.clockSize.dateSp else 0f
         val fontScale = context.resources.configuration.fontScale
-        val clockHeight = clockSp * fontScale * 1.15f
-        val tall = hasExpandedHud(width, height)
-        val metricSp = if (profile.showBattery || profile.showMode || profile.showSpeed) 37f else 22f
-        return ViewSize(
-            SceneSize.widget(width, height),
-            tall,
-            width < 260,
-            canShowBattery = height >= clockHeight + 40f,
-            canShowAstronomyEvent = tall && height >= clockHeight + metricSp * fontScale + 22f
+        return Layout(
+            widgetViewSize(minWidth, maxHeight, fontScale, profile),
+            widgetViewSize(maxWidth, minHeight, fontScale, profile),
+            profile
         )
     }
 }

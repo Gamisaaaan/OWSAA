@@ -82,6 +82,7 @@ internal fun WidgetSettingsPanel(
     val profile = profiles[id] ?: WidgetConfig()
     fun change(transform: (WidgetConfig) -> WidgetConfig) = onChange(id, transform)
 
+    Text("サイズはホーム画面で変更できます。サイズを変えても選んだ設定は引き継がれます。")
     Choices("表示モード", WidgetMode.entries, profile.mode, { it.label }) { mode ->
         change { it.copy(mode = mode) }
     }
@@ -121,7 +122,7 @@ internal fun WidgetSettingsPanel(
         change { it.copy(starDensity = density) }
     }
     if (profile.mode == WidgetMode.SPACESHIP_HUD) {
-        Text("ウィジェットを縦に広げると、ステータス表示が増えます。")
+        Text("4×1は時計を優先します。縦に広げるとステータス表示が増えます。")
         WidgetToggle("バッテリー残量と充電状態", profile.showBattery) { checked ->
             change { it.copy(showBattery = checked) }
         }

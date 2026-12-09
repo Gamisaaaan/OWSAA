@@ -11,17 +11,17 @@ android {
         applicationId = "com.pocketcosmos.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.8"
+        versionCode = 9
+        versionName = "0.8.1"
         resValue("string", "app_name", "Pocket Cosmos")
     }
     buildTypes {
         create("preview") {
             initWith(getByName("debug"))
             matchingFallbacks += "debug"
-            applicationIdSuffix = ".phase3"
+            applicationIdSuffix = ".compact"
             versionNameSuffix = "-preview"
-            resValue("string", "app_name", "Pocket Cosmos Phase 3")
+            resValue("string", "app_name", "Pocket Cosmos 4×1")
         }
     }
     buildFeatures { compose = true }

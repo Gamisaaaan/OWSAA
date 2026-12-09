@@ -54,7 +54,8 @@ class OrbitTest {
 
     @Test fun extremeDimensionsAreBounded() {
         assertEquals(SceneSize(240, 240), SceneSize.widget(0, 0))
-        assertEquals(SceneSize(240, 68), SceneSize.widget(4000, 36))
+        assertEquals(SceneSize(240, 36), SceneSize.widget(320, 48))
+        assertEquals(SceneSize(240, 32), SceneSize.widget(4000, 36))
         assertEquals(SceneSize(240, 240), SceneSize.widget(20, 4000))
     }
 }

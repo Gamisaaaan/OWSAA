@@ -1,13 +1,13 @@
-# Pocket Cosmos v0.8 · 機能拡張 Phase 3
+# Pocket Cosmos v0.8.1 · コンパクトウィジェット対応
 
 Android 8.0（API 26）以降で動くピクセルアートの太陽系時計です。ホーム画面には太陽と8惑星、24時間表記の時刻、日付と曜日を表示します。
 
 ## インストールとウィジェットの追加
 
-すでにPocket Cosmosを使っている端末でPhase 3を試す場合は、GitHub Actionsの **Pocket-Cosmos-Phase-3-preview** を展開して `app-preview.apk` を入れます。**Pocket Cosmos Phase 3** が別アプリとして追加されます。元のアプリや旧プレビューの設定・ウィジェットを残したまま試せます。
+すでにPocket Cosmosを使っている端末で4×1を試す場合は、GitHub Actionsの **Pocket-Cosmos-4x1-preview** を展開して `app-preview.apk` を入れます。**Pocket Cosmos 4×1** が別アプリとして追加されます。元のアプリや旧プレビューの設定・ウィジェットを残したまま、新しいウィジェットを追加できます。
 
 1. スマートフォンのファイルアプリで、プレビュー版なら `app-preview.apk`、通常版なら `app-debug.apk` を開きます。確認画面が表示されたら、APKを開いたアプリに「この提供元のアプリを許可」を設定してインストールします。
-2. ホーム画面の空き場所を長押しし、**ウィジェット** からインストールしたアプリを選びます。ウィジェットを長押しして、4×2から4×3などにサイズを変更できます。
+2. ホーム画面の空き場所を長押しし、**ウィジェット** からインストールしたアプリを選びます。標準の4×2で追加し、ウィジェットを長押しして縦に縮めると4×1、広げると4×3に変更できます。選べるサイズはホームアプリのグリッドに応じて変わります。
 3. ウィジェットをタップするとシミュレーターが開きます。惑星をタップすると詳細が表示されます。速度と一時停止の状態は配置した全ウィジェットで共通です。
 4. **ウィジェット設定**で惑星画像の更新間隔を30分・1時間・6時間から選べます。
 
@@ -15,6 +15,7 @@ Android 8.0（API 26）以降で動くピクセルアートの太陽系時計で
 
 ホーム画面にウィジェットを置いてアプリの **ウィジェット設定** を開き、表示を変更するウィジェットを選びます。対象のウィジェットをタップしてアプリを開くと、そのウィジェットが選択されます。太陽系・惑星フォーカス・恒星とブラックホール・星座マップ・宇宙船HUDを、置いたウィジェットごとに選べます。
 
+- どのモードも4×1と4×2で使えます。4×1では時刻と日付を横に並べ、狭いスペースでも時計を読みやすくします。サイズを変えても、時計の位置・色・文字サイズや表示モードなどの設定は引き継がれます。
 - 時計の位置、色、文字サイズ、日付と曜日の表示を変更できます。太陽系では惑星の表示と星の密度を切り替えられます。
 - 太陽や惑星をアプリでタップすると拡大画面が開きます。ピンチまたは拡大・縮小ボタンで倍率を変更し、衛星のボタンから衛星の拡大画面を開けます。図の大きさと衛星軌道は観賞用です。
 - 宇宙船HUDにはバッテリーの残量・充電状態とゲージを表示できます。縦長の配置では、選択中のモードと公転速度も表示できます。残量が取得できない場合は「—」を表示します。
@@ -56,15 +57,15 @@ Android 8.0（API 26）以降で動くピクセルアートの太陽系時計で
 
 ## スマートフォンからGitHub Actionsでビルド
 
-ソース一式をGitHubリポジトリの既定ブランチに登録し、ブラウザで **Actions → Android debug APK → Run workflow** を選びます。完了画面の **Artifacts → Pocket-Cosmos-debug** には `app-debug.apk`、**Pocket-Cosmos-Phase-3-preview** には `app-preview.apk` が入っています。操作ボタンが見当たらない場合は、ブラウザのPC版表示を試してください。
+ソース一式をGitHubリポジトリの既定ブランチに登録し、ブラウザで **Actions → Android debug APK → Run workflow** を選びます。完了画面の **Artifacts → Pocket-Cosmos-debug** には `app-debug.apk`、**Pocket-Cosmos-4x1-preview** には `app-preview.apk` が入っています。操作ボタンが見当たらない場合は、ブラウザのPC版表示を試してください。
 
-このリポジトリの **Code → Download ZIP** からソースを取得できます。ZIPを `Pocket-Cosmos-v0.8-source.zip` に改名してAndroidの `Download` に入れると、スマートフォンのTermuxから別の空リポジトリへ登録できます。`termux-setup-storage` でファイルアクセスを許可してください。
+このリポジトリの **Code → Download ZIP** からソースを取得できます。ZIPを `Pocket-Cosmos-v0.8.1-source.zip` に改名してAndroidの `Download` に入れると、スマートフォンのTermuxから別の空リポジトリへ登録できます。`termux-setup-storage` でファイルアクセスを許可してください。
 
 ```sh
 pkg install git gh unzip
 termux-setup-storage
 mkdir -p ~/pocket-cosmos
-unzip ~/storage/downloads/Pocket-Cosmos-v0.8-source.zip -d ~/pocket-cosmos
+unzip ~/storage/downloads/Pocket-Cosmos-v0.8.1-source.zip -d ~/pocket-cosmos
 cd ~/pocket-cosmos/OWSAA-main
 gh auth login --hostname github.com --git-protocol https --web --scopes workflow
 gh auth setup-git
