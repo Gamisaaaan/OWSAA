@@ -1,19 +1,19 @@
-# Pocket Cosmos v0.7 · 機能拡張 Phase 2
+# Pocket Cosmos v0.8 · 機能拡張 Phase 3
 
 Android 8.0（API 26）以降で動くピクセルアートの太陽系時計です。ホーム画面には太陽と8惑星、24時間表記の時刻、日付と曜日を表示します。
 
 ## インストールとウィジェットの追加
 
-すでにPocket Cosmosを使っている端末でPhase 2を試す場合は、GitHub Actionsの **Pocket-Cosmos-Phase-2-preview** を展開して `app-preview.apk` を入れます。**Pocket Cosmos Phase 2** が別アプリとして追加されます。元のアプリやPhase 1のプレビューと別々に使え、設定もそれぞれ保存されます。
+すでにPocket Cosmosを使っている端末でPhase 3を試す場合は、GitHub Actionsの **Pocket-Cosmos-Phase-3-preview** を展開して `app-preview.apk` を入れます。**Pocket Cosmos Phase 3** が別アプリとして追加されます。元のアプリや旧プレビューの設定・ウィジェットを残したまま試せます。
 
-1. スマートフォンのファイルアプリで `app-debug.apk` を開きます。確認画面が表示されたら、APKを開いたアプリに「この提供元のアプリを許可」を設定してインストールします。
-2. ホーム画面の空き場所を長押しし、**ウィジェット → Pocket Cosmos** を選びます。ウィジェットを長押しして、4×2から4×3などにサイズを変更できます。
+1. スマートフォンのファイルアプリで、プレビュー版なら `app-preview.apk`、通常版なら `app-debug.apk` を開きます。確認画面が表示されたら、APKを開いたアプリに「この提供元のアプリを許可」を設定してインストールします。
+2. ホーム画面の空き場所を長押しし、**ウィジェット** からインストールしたアプリを選びます。ウィジェットを長押しして、4×2から4×3などにサイズを変更できます。
 3. ウィジェットをタップするとシミュレーターが開きます。惑星をタップすると詳細が表示されます。速度と一時停止の状態は配置した全ウィジェットで共通です。
 4. **ウィジェット設定**で惑星画像の更新間隔を30分・1時間・6時間から選べます。
 
 ## Phase 1の使い方
 
-ホーム画面にウィジェットを置いてアプリの **ウィジェット設定** を開き、表示を変更するウィジェットを選びます。対象のウィジェットをタップしてアプリを開くと、そのウィジェットが選択されます。太陽系・惑星フォーカス・恒星とブラックホール・宇宙船HUDを、置いたウィジェットごとに選べます。
+ホーム画面にウィジェットを置いてアプリの **ウィジェット設定** を開き、表示を変更するウィジェットを選びます。対象のウィジェットをタップしてアプリを開くと、そのウィジェットが選択されます。太陽系・惑星フォーカス・恒星とブラックホール・星座マップ・宇宙船HUDを、置いたウィジェットごとに選べます。
 
 - 時計の位置、色、文字サイズ、日付と曜日の表示を変更できます。太陽系では惑星の表示と星の密度を切り替えられます。
 - 太陽や惑星をアプリでタップすると拡大画面が開きます。ピンチまたは拡大・縮小ボタンで倍率を変更し、衛星のボタンから衛星の拡大画面を開けます。図の大きさと衛星軌道は観賞用です。
@@ -27,7 +27,14 @@ Android 8.0（API 26）以降で動くピクセルアートの太陽系時計で
 - ウィジェットの **恒星・ブラックホール** モードでは、天体を1つ選んで時計と並べて表示できます。画像は設定した間隔で更新されます。
 - **ウィジェット設定 → 架空の宇宙イベント** でOFF・少なめ・普通・多めを選べます。太陽系と宇宙船HUDに流れ星、彗星、太陽フレア、流星群、宇宙塵、オーロラ風の演出が現れます。ウィジェットでは更新時の静止画、アプリの太陽系画面ではアニメーションで表示します。出現する演出は時刻から決まり、実際の観測情報とは独立しています。
 
-星座、実際の天文イベント、通知、HUDの次回イベント表示はPhase 3の範囲です。
+## Phase 3の使い方
+
+- **星座マップ** でオリオン座、おおぐま座、こぐま座、カシオペヤ座、はくちょう座、こと座、さそり座、しし座を選べます。線と星の名前は個別に切り替えられます。星の配置は模式図で、季節は北半球での見ごろの目安です。ウィジェットの星座マップでは画像を通常の間隔で更新します。
+- **実際の天文イベント** から観測地域を手動で選びます。同梱した日食、月食、流星群、惑星の接近・衝・合、彗星の記録をオフラインで読めます。日数は端末の実際の時刻で計算します。時刻が確認できた記録は端末のタイムゾーンで表示し、日付のみの記録はUTCを明記します。
+- **天文イベントの通知** をオンにすると選択地域の今日と翌日の予定を通知します。Android 13以降では通知の許可が必要です。確認はWorkManagerで約12時間ごとに行い、省電力制御によって遅れることがあります。
+- 縦長の宇宙船HUDには、選択地域の次の天文イベントと残り日数を表示できます。収録データは最終更新から90日以上経過すると古い情報として表示します。
+
+観測地点の自動判定と天文データの自動更新は未実装です。NASAの食の予報表、IMOの流星群暦、In-The-Sky.orgの予報から、日時と条件を確認できた記録を同梱しています。各記録の出典はアプリから開けます。[NASAの日食予報](https://eclipse.gsfc.nasa.gov/solar.html) [NASAの月食予報](https://eclipse.gsfc.nasa.gov/LEdecade/LEdecade2021.html) [IMOの流星群暦](https://www.imo.net/resources/calendar/) [In-The-Sky.org](https://in-the-sky.org/)
 
 ## 音楽と公転を同期する
 
@@ -49,15 +56,15 @@ Android 8.0（API 26）以降で動くピクセルアートの太陽系時計で
 
 ## スマートフォンからGitHub Actionsでビルド
 
-ソース一式をGitHubリポジトリの既定ブランチに登録し、ブラウザで **Actions → Android debug APK → Run workflow** を選びます。完了画面の **Artifacts → Pocket-Cosmos-debug** には `app-debug.apk`、**Pocket-Cosmos-Phase-2-preview** には `app-preview.apk` が入っています。操作ボタンが見当たらない場合は、ブラウザのPC版表示を試してください。
+ソース一式をGitHubリポジトリの既定ブランチに登録し、ブラウザで **Actions → Android debug APK → Run workflow** を選びます。完了画面の **Artifacts → Pocket-Cosmos-debug** には `app-debug.apk`、**Pocket-Cosmos-Phase-3-preview** には `app-preview.apk` が入っています。操作ボタンが見当たらない場合は、ブラウザのPC版表示を試してください。
 
-このリポジトリの **Code → Download ZIP** からソースを取得できます。ZIPを `Pocket-Cosmos-v0.7-source.zip` に改名してAndroidの `Download` に入れると、スマートフォンのTermuxから別の空リポジトリへ登録できます。`termux-setup-storage` でファイルアクセスを許可してください。
+このリポジトリの **Code → Download ZIP** からソースを取得できます。ZIPを `Pocket-Cosmos-v0.8-source.zip` に改名してAndroidの `Download` に入れると、スマートフォンのTermuxから別の空リポジトリへ登録できます。`termux-setup-storage` でファイルアクセスを許可してください。
 
 ```sh
 pkg install git gh unzip
 termux-setup-storage
 mkdir -p ~/pocket-cosmos
-unzip ~/storage/downloads/Pocket-Cosmos-v0.7-source.zip -d ~/pocket-cosmos
+unzip ~/storage/downloads/Pocket-Cosmos-v0.8-source.zip -d ~/pocket-cosmos
 cd ~/pocket-cosmos/OWSAA-main
 gh auth login --hostname github.com --git-protocol https --web --scopes workflow
 gh auth setup-git

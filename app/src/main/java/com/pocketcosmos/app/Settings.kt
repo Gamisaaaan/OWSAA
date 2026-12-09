@@ -10,9 +10,11 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 
@@ -31,7 +33,9 @@ internal data class CosmosSettings(
     val intervalMinutes: Int = 30,
     val musicMillis: Double = 0.0,
     val externalMusicEnabled: Boolean = false,
-    val eventFrequency: EventFrequency = EventFrequency.OFF
+    val eventFrequency: EventFrequency = EventFrequency.OFF,
+    val observationRegion: ObservationRegion = ObservationRegion.JAPAN,
+    val astronomyNotificationsEnabled: Boolean = false
 ) {
     fun orbitTime(wallMillis: Long, liveMusicOffset: Double): OrbitTime =
         OrbitTime(timeline.at(wallMillis), maxOf(musicMillis, liveMusicOffset))
@@ -50,6 +54,9 @@ internal class SettingsStore(
         val music = doublePreferencesKey("music_ms")
         val externalMusic = booleanPreferencesKey("external_music")
         val eventFrequency = stringPreferencesKey("fictional_event_frequency")
+        val observationRegion = stringPreferencesKey("astronomy_observation_region")
+        val astronomyNotifications = booleanPreferencesKey("astronomy_notifications_enabled")
+        val notifiedEvents = stringSetPreferencesKey("astronomy_notified_events")
     }
 
     val settings = store.data.map(::decode)
@@ -87,6 +94,22 @@ internal class SettingsStore(
         store.edit { it[Keys.eventFrequency] = frequency.name }
     }
 
+    suspend fun setObservationRegion(region: ObservationRegion) {
+        store.edit { it[Keys.observationRegion] = region.name }
+    }
+
+    suspend fun setAstronomyNotifications(enabled: Boolean) {
+        store.edit { it[Keys.astronomyNotifications] = enabled }
+    }
+
+    suspend fun notifiedAstronomyIds(): Set<String> = store.data.first()[Keys.notifiedEvents].orEmpty()
+
+    suspend fun recordAstronomyAlerts(events: Set<String>, knownIds: Set<String>) {
+        store.edit {
+            it[Keys.notifiedEvents] = (it[Keys.notifiedEvents].orEmpty() + events).intersect(knownIds)
+        }
+    }
+
     private suspend fun changeTimeline(change: (Timeline) -> Timeline) {
         store.edit {
             val timeline = change(decode(it).timeline)
@@ -107,6 +130,8 @@ internal class SettingsStore(
         prefs[Keys.interval]?.takeIf { it in INTERVALS } ?: 30,
         prefs[Keys.music] ?: 0.0,
         prefs[Keys.externalMusic] ?: false,
-        EventFrequency.entries.firstOrNull { it.name == prefs[Keys.eventFrequency] } ?: EventFrequency.OFF
+        EventFrequency.entries.firstOrNull { it.name == prefs[Keys.eventFrequency] } ?: EventFrequency.OFF,
+        ObservationRegion.entries.firstOrNull { it.name == prefs[Keys.observationRegion] } ?: ObservationRegion.JAPAN,
+        prefs[Keys.astronomyNotifications] ?: false
     )
 }

@@ -46,15 +46,29 @@ class WidgetConfigTest {
                 showSpeed = false,
                 starDensity = StarDensity.HIGH
             )
-            val hud = WidgetConfig(mode = WidgetMode.SPACESHIP_HUD, starDensity = StarDensity.LOW)
+            val hud = WidgetConfig(
+                mode = WidgetMode.SPACESHIP_HUD,
+                starDensity = StarDensity.LOW,
+                showNextAstronomyEvent = false
+            )
             val stellar = WidgetConfig(mode = WidgetMode.STELLAR_OBJECTS, stellarObject = StellarObject.PULSAR)
+            val sky = WidgetConfig(
+                mode = WidgetMode.STAR_MAP,
+                constellation = Constellation.CASSIOPEIA,
+                showConstellationLines = false,
+                showStarNames = true
+            )
             widgets.save(17, focus)
             widgets.save(29, hud)
             widgets.save(38, stellar)
+            widgets.save(40, sky)
             firstJob.cancelAndJoin()
 
             val reopened = PreferenceDataStoreFactory.create(scope = CoroutineScope(dispatcher + reopenedJob)) { file }
-            assertEquals(mapOf(17 to focus, 29 to hud, 38 to stellar), WidgetConfigStore(reopened).configs.first())
+            assertEquals(
+                mapOf(17 to focus, 29 to hud, 38 to stellar, 40 to sky),
+                WidgetConfigStore(reopened).configs.first()
+            )
             val settings = SettingsStore(reopened) { 1_000L }.settings.first()
             assertEquals(360, settings.intervalMinutes)
             assertEquals(100_000, settings.timeline.speed)
@@ -112,12 +126,15 @@ class WidgetConfigTest {
             it[stringPreferencesKey("widget_config_404_focus")] = "venus"
             it[stringPreferencesKey("widget_config_405_mode")] = "STELLAR_OBJECTS"
             it[stringPreferencesKey("widget_config_405_stellar_object")] = "UNRECOGNIZED_STELLAR_OBJECT"
+            it[stringPreferencesKey("widget_config_406_mode")] = "STAR_MAP"
+            it[stringPreferencesKey("widget_config_406_constellation")] = "UNRECOGNIZED_CONSTELLATION"
         }
         assertEquals(
             mapOf(
                 403 to WidgetConfig(),
                 404 to WidgetConfig(mode = WidgetMode.PLANET_FOCUS, focusId = "venus"),
-                405 to WidgetConfig(mode = WidgetMode.STELLAR_OBJECTS, stellarObject = StellarObject.BLACK_HOLE)
+                405 to WidgetConfig(mode = WidgetMode.STELLAR_OBJECTS, stellarObject = StellarObject.BLACK_HOLE),
+                406 to WidgetConfig(mode = WidgetMode.STAR_MAP, constellation = Constellation.ORION)
             ),
             WidgetConfigStore(store).configs.first()
         )

@@ -29,6 +29,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.first
@@ -186,7 +188,8 @@ internal class WidgetFrames(
         val scene: SceneSize,
         val tall: Boolean,
         val narrow: Boolean,
-        val canShowBattery: Boolean
+        val canShowBattery: Boolean,
+        val canShowAstronomyEvent: Boolean
     )
     private data class Layout(val portrait: ViewSize, val landscape: ViewSize, val profile: WidgetConfig)
     private data class SceneKey(val size: SceneSize, val profile: WidgetConfig)
@@ -243,6 +246,11 @@ internal class WidgetFrames(
                 (layout.portrait.canShowBattery || layout.landscape.canShowBattery)
         }) readBattery() else null
 
+        val nextAstronomyEvent = if (!live && settings != null && layouts.keys.any { layout ->
+            layout.profile.mode == WidgetMode.SPACESHIP_HUD && layout.profile.showNextAstronomyEvent &&
+                (layout.portrait.canShowAstronomyEvent || layout.landscape.canShowAstronomyEvent)
+        }) readNextAstronomyEvent(settings, wall) else null
+
         val now = SystemClock.elapsedRealtime()
         for ((layout, widgetIds) in layouts) {
             val retryAt = retryAfter[layout]
@@ -256,14 +264,14 @@ internal class WidgetFrames(
                     val tap = clicks.getOrPut(id) { widgetClick(id) }
                     val portraitView = makeViews(
                         if (compact) portrait.unscaled else portrait.bitmap,
-                        layout.portrait, layout.profile, tap, battery, settings, musicActive
+                        layout.portrait, layout.profile, tap, battery, settings, musicActive, nextAstronomyEvent
                     )
                     val views = if (layout.portrait == layout.landscape) {
                         portraitView
                     } else {
                         val landscapeView = makeViews(
                             if (compact) landscape.unscaled else landscape.bitmap,
-                            layout.landscape, layout.profile, tap, battery, settings, musicActive
+                            layout.landscape, layout.profile, tap, battery, settings, musicActive, nextAstronomyEvent
                         )
                         RemoteViews(landscapeView, portraitView)
                     }
@@ -295,7 +303,8 @@ internal class WidgetFrames(
         tap: PendingIntent,
         battery: WidgetBattery?,
         settings: CosmosSettings?,
-        musicActive: Boolean
+        musicActive: Boolean,
+        nextAstronomyEvent: String?
     ) = RemoteViews(context.packageName, R.layout.cosmos_widget).apply {
         setImageViewBitmap(R.id.solar_image, bitmap)
         setOnClickPendingIntent(R.id.widget_root, tap)
@@ -317,6 +326,7 @@ internal class WidgetFrames(
         val subject = when (profile.mode) {
             WidgetMode.PLANET_FOCUS -> profile.focusedBody().name
             WidgetMode.STELLAR_OBJECTS -> profile.stellarObject.label
+            WidgetMode.STAR_MAP -> profile.constellation.label
             else -> null
         }
         show(R.id.widget_focus_name, subject != null)
@@ -327,14 +337,23 @@ internal class WidgetFrames(
         val showBattery = hud && size.canShowBattery && profile.showBattery
         val showMode = hud && size.tall && profile.showMode
         val showSpeed = hud && size.tall && profile.showSpeed
-        val showHudPanel = showBattery || showMode || showSpeed
+        val showMetrics = showBattery || showMode || showSpeed
+        val eventLabel = nextAstronomyEvent.takeIf {
+            hud && size.canShowAstronomyEvent && profile.showNextAstronomyEvent
+        }
+        val showHudPanel = showMetrics || eventLabel != null
         show(R.id.widget_hud, showHudPanel)
         if (showHudPanel) {
             show(R.id.widget_hud_top_space, !bottom)
             show(R.id.widget_hud_bottom_space, bottom)
+            show(R.id.widget_hud_metrics, showMetrics)
             show(R.id.widget_battery_panel, showBattery)
             show(R.id.widget_mode_text, showMode)
             show(R.id.widget_speed_text, showSpeed)
+            show(R.id.widget_next_astronomy_event, eventLabel != null)
+            if (eventLabel != null) {
+                setTextViewText(R.id.widget_next_astronomy_event, eventLabel)
+            }
             if (showBattery) {
                 setTextViewText(
                     R.id.widget_battery_text,
@@ -388,6 +407,15 @@ internal class WidgetFrames(
         return widgetBattery(level, scale, status)
     }
 
+    private fun readNextAstronomyEvent(settings: CosmosSettings, wall: Long): String? {
+        val now = Instant.ofEpochMilli(wall)
+        val zone = ZoneId.systemDefault()
+        val data = AstronomyRepository.load(context)
+        val event = data.next(settings.observationRegion, now) ?: return null
+        val label = astronomyEventLabel(event.title, event.daysUntil(now, zone))
+        return if (data.isStale(now)) "旧データ  $label" else label
+    }
+
     private fun layoutOf(id: Int, profile: WidgetConfig): Layout {
         val options = manager.getAppWidgetOptions(id)
         val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
@@ -400,15 +428,22 @@ internal class WidgetFrames(
     private fun viewSize(width: Int, height: Int, profile: WidgetConfig): ViewSize {
         // Launcher options report dp dimensions, not a grid cell count.
         val clockSp = profile.clockSize.timeSp + if (profile.showDate) profile.clockSize.dateSp else 0f
-        val clockHeight = clockSp * context.resources.configuration.fontScale * 1.15f
+        val fontScale = context.resources.configuration.fontScale
+        val clockHeight = clockSp * fontScale * 1.15f
+        val tall = hasExpandedHud(width, height)
+        val metricSp = if (profile.showBattery || profile.showMode || profile.showSpeed) 37f else 22f
         return ViewSize(
             SceneSize.widget(width, height),
-            hasExpandedHud(width, height),
+            tall,
             width < 260,
-            canShowBattery = height >= clockHeight + 40f
+            canShowBattery = height >= clockHeight + 40f,
+            canShowAstronomyEvent = tall && height >= clockHeight + metricSp * fontScale + 22f
         )
     }
 }
+
+internal fun astronomyEventLabel(title: String, daysUntil: Long): String =
+    if (daysUntil == 0L) "今日　$title" else "あと${daysUntil}日　$title"
 
 private fun WidgetConfig.focusedBody() = CelestialCatalog.find(focusId) ?: CelestialCatalog.sun
 
@@ -425,7 +460,12 @@ private class WidgetScene(size: SceneSize, private val profile: WidgetConfig, li
     } else {
         null
     }
-    private val solar = if (focus == null && stellar == null) {
+    private val sky = if (profile.mode == WidgetMode.STAR_MAP) {
+        ConstellationScene(size, starDensity = profile.starDensity.multiplier)
+    } else {
+        null
+    }
+    private val solar = if (focus == null && stellar == null && sky == null) {
         SolarScene(
             size,
             widget = true,
@@ -452,6 +492,9 @@ private class WidgetScene(size: SceneSize, private val profile: WidgetConfig, li
         val subject = when {
             focus != null -> focus.render(profile.focusedBody(), seconds, 1f)
             stellar != null -> stellar.render(profile.stellarObject, seconds)
+            sky != null -> sky.render(
+                profile.constellation, seconds, profile.showConstellationLines, profile.showStarNames
+            )
             else -> null
         }
         if (subject != null) {

@@ -11,17 +11,17 @@ android {
         applicationId = "com.pocketcosmos.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.7"
+        versionCode = 8
+        versionName = "0.8"
         resValue("string", "app_name", "Pocket Cosmos")
     }
     buildTypes {
         create("preview") {
             initWith(getByName("debug"))
             matchingFallbacks += "debug"
-            applicationIdSuffix = ".phase2"
+            applicationIdSuffix = ".phase3"
             versionNameSuffix = "-preview"
-            resValue("string", "app_name", "Pocket Cosmos Phase 2")
+            resValue("string", "app_name", "Pocket Cosmos Phase 3")
         }
     }
     buildFeatures { compose = true }
@@ -40,5 +40,6 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.6.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }

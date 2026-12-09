@@ -93,6 +93,17 @@ internal fun WidgetSettingsPanel(
             change { it.copy(stellarObject = stellar) }
         }
     }
+    if (profile.mode == WidgetMode.STAR_MAP) {
+        Choices("表示する星座", Constellation.entries, profile.constellation, { it.label }) { constellation ->
+            change { it.copy(constellation = constellation) }
+        }
+        WidgetToggle("星座線を表示", profile.showConstellationLines) { checked ->
+            change { it.copy(showConstellationLines = checked) }
+        }
+        WidgetToggle("恒星の名前を表示", profile.showStarNames) { checked ->
+            change { it.copy(showStarNames = checked) }
+        }
+    }
     Choices("時計の位置", ClockPosition.entries, profile.clockPosition, { it.label }) { position ->
         change { it.copy(clockPosition = position) }
     }
@@ -119,6 +130,9 @@ internal fun WidgetSettingsPanel(
         }
         WidgetToggle("公転速度の表示", profile.showSpeed) { checked ->
             change { it.copy(showSpeed = checked) }
+        }
+        WidgetToggle("次の天文イベントと残り日数", profile.showNextAstronomyEvent) { checked ->
+            change { it.copy(showNextAstronomyEvent = checked) }
         }
     }
 }

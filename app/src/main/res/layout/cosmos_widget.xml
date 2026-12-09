@@ -40,57 +40,77 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_hud_panel"
-            android:orientation="horizontal"
+            android:orientation="vertical"
             android:paddingHorizontal="7dp"
             android:paddingVertical="4dp">
 
             <LinearLayout
-                android:id="@+id/widget_battery_panel"
+                android:id="@+id/widget_hud_metrics"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:orientation="vertical">
+                android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/widget_battery_text"
+                <LinearLayout
+                    android:id="@+id/widget_battery_panel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:drawablePadding="4dp"
-                    android:drawableStart="@drawable/widget_battery_icon"
+                    android:layout_marginEnd="8dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/widget_battery_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:drawablePadding="4dp"
+                        android:drawableStart="@drawable/widget_battery_icon"
+                        android:fontFamily="@font/cosmos_pixel"
+                        android:textColor="#B5F7DC"
+                        android:textSize="11sp" />
+
+                    <ProgressBar
+                        android:id="@+id/widget_battery_gauge"
+                        style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="4dp"
+                        android:layout_marginTop="1dp"
+                        android:importantForAccessibility="no"
+                        android:indeterminate="false"
+                        android:max="100"
+                        android:progressBackgroundTint="#344E53"
+                        android:progressTint="#8AE9BD" />
+
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/widget_mode_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
                     android:fontFamily="@font/cosmos_pixel"
                     android:textColor="#B5F7DC"
                     android:textSize="11sp" />
 
-                <ProgressBar
-                    android:id="@+id/widget_battery_gauge"
-                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
-                    android:layout_width="match_parent"
-                    android:layout_height="4dp"
-                    android:layout_marginTop="1dp"
-                    android:importantForAccessibility="no"
-                    android:indeterminate="false"
-                    android:max="100"
-                    android:progressBackgroundTint="#344E53"
-                    android:progressTint="#8AE9BD" />
+                <TextView
+                    android:id="@+id/widget_speed_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/cosmos_pixel"
+                    android:textColor="#B5F7DC"
+                    android:textSize="11sp" />
 
             </LinearLayout>
 
             <TextView
-                android:id="@+id/widget_mode_text"
+                android:id="@+id/widget_next_astronomy_event"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
                 android:fontFamily="@font/cosmos_pixel"
+                android:maxLines="2"
                 android:textColor="#B5F7DC"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/widget_speed_text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="@font/cosmos_pixel"
-                android:textColor="#B5F7DC"
-                android:textSize="11sp" />
+                android:textSize="11sp"
+                android:visibility="gone" />
 
         </LinearLayout>
 

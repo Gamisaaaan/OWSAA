@@ -1,0 +1,384 @@
+{
+  "updatedAt": "2026-12-09T11:05:10Z",
+  "events": [
+    {
+      "id": "geminids-2026",
+      "title": "ふたご座流星群の極大",
+      "type": "METEOR_PEAK",
+      "date": "2026-12-14",
+      "time": "14:00",
+      "regions": [
+        "world"
+      ],
+      "visibility": "北半球の中緯度以北が好条件。南半球では放射点の高度が低く、見える時間も短い。",
+      "conditions": "予想極大の前後は月明かりの影響が小さい。日本では14日の夜、空の暗い場所から観察できる。",
+      "description": "活動のピークには幅があり、明るい流星も見られる。時刻はIMOの中心予測。",
+      "sourceName": "国際流星機構（IMO）",
+      "sourceUrl": "https://www.imo.net/files/meteor-shower/cal2026.pdf"
+    },
+    {
+      "id": "ursids-2026",
+      "title": "こぐま座流星群の極大",
+      "type": "METEOR_PEAK",
+      "date": "2026-12-22",
+      "time": "22:00",
+      "regions": [
+        "JAPAN",
+        "EAST_ASIA",
+        "EUROPE",
+        "NORTH_AMERICA",
+        "OTHER"
+      ],
+      "visibility": "北半球向け。南半球の多くの地域では放射点が地平線より下にある。",
+      "conditions": "満月が近い年。暗い北の空を探すと見つけやすいが、月明かりで暗い流星は見えにくい。",
+      "description": "こぐま座付近を放射点とする小規模な流星群。日本では予報時刻は翌23日の朝にあたる。",
+      "sourceName": "国際流星機構（IMO）",
+      "sourceUrl": "https://www.imo.net/files/meteor-shower/cal2026.pdf"
+    },
+    {
+      "id": "quadrantids-2027",
+      "title": "しぶんぎ座流星群の極大",
+      "type": "METEOR_PEAK",
+      "date": "2027-01-04",
+      "time": "03:25",
+      "regions": [
+        "JAPAN",
+        "EAST_ASIA",
+        "EUROPE",
+        "NORTH_AMERICA",
+        "OTHER"
+      ],
+      "visibility": "北半球で観察しやすい。日本では極大予報が日中のため、4日未明など暗い時間帯を選ぶ。",
+      "conditions": "極大前後の月明かりの影響は小さい。流星の出現が活発な時間は短く、実際の極大は数時間ずれることがある。",
+      "description": "年初の代表的な流星群。古い星座名のしぶんぎ座に由来する。",
+      "sourceName": "国際流星機構（IMO）",
+      "sourceUrl": "https://www.imo.net/files/meteor-shower/cal2027.pdf"
+    },
+    {
+      "id": "encke-paris-2027-01-20",
+      "title": "エンケ彗星の観察機会（パリ）",
+      "type": "COMET",
+      "date": "2027-01-20",
+      "regions": [
+        "EUROPE"
+      ],
+      "visibility": "出典のパリ向け予報では、20日夕方に南西の空に予報上の観察可能時間がある。日本を含む別の地点にはそのまま当てはまらない。",
+      "conditions": "低い南西の空が開けた場所で、日没後に双眼鏡などを用いる。彗星の明るさは予報から変わることがある。",
+      "description": "短周期彗星2P/Enckeの2027年の出現。近日点は2月10日だが、そのころは太陽から見かけ上近く、パリ向け予報では観察しにくい。",
+      "sourceName": "In-The-Sky.org",
+      "sourceUrl": "https://in-the-sky.org/news.php?id=2027_19_0002P_101"
+    },
+    {
+      "id": "annular-solar-eclipse-2027-02-06",
+      "title": "金環日食",
+      "type": "SOLAR_ECLIPSE",
+      "date": "2027-02-06",
+      "time": "15:59",
+      "regions": [
+        "SOUTH_AMERICA",
+        "AFRICA",
+        "OTHER"
+      ],
+      "visibility": "チリとアルゼンチンの一部から大西洋上を通る帯の内側で金環。南米・南極・アフリカ西部や南部の一部では部分日食。日本では見られない。",
+      "conditions": "太陽を直接見ず、日食観察用の適切な遮光具を使う。食の時刻と欠け方は観測地点によって異なる。",
+      "description": "月の見かけの直径が太陽より小さく、太陽の縁がリング状に見える。NASAの最大食の予報は15時59分36秒ごろ（UT）。",
+      "sourceName": "NASA ゴダード宇宙飛行センター",
+      "sourceUrl": "https://eclipse.gsfc.nasa.gov/SEpath/SEpath2001/SE2027Feb06Apath.html"
+    },
+    {
+      "id": "jupiter-opposition-2027",
+      "title": "木星が衝",
+      "type": "OPPOSITION",
+      "date": "2027-02-11",
+      "time": "00:21",
+      "regions": [
+        "world"
+      ],
+      "visibility": "各地で夜間に観察可能。観測地点の緯度や地平線により、高さや見える時間帯は異なる。",
+      "conditions": "夕方から明け方にかけて探しやすい。双眼鏡や小型望遠鏡では、条件がよければガリレオ衛星を識別できる。",
+      "description": "地球から見た木星が太陽とほぼ反対の方向に来る。",
+      "sourceName": "In-The-Sky.org",
+      "sourceUrl": "https://in-the-sky.org/news.php?id=20270211_12_100"
+    },
+    {
+      "id": "mars-opposition-2027",
+      "title": "火星が衝",
+      "type": "OPPOSITION",
+      "date": "2027-02-19",
+      "time": "15:44",
+      "regions": [
+        "world"
+      ],
+      "visibility": "各地の夜空で長時間見やすい。高度は緯度によって異なる。",
+      "conditions": "赤みのある明るい火星は肉眼でも探せる。望遠鏡で表面模様を見るには大気の揺らぎが小さい夜を選ぶ。",
+      "description": "地球から見て火星が太陽とほぼ反対側に来る時期。地球への最接近とは時刻が異なる。",
+      "sourceName": "In-The-Sky.org",
+      "sourceUrl": "https://in-the-sky.org/news.php?id=20270219_12_100"
+    },
+    {
+      "id": "mars-earth-approach-2027",
+      "title": "火星が地球に最接近",
+      "type": "PLANET_APPROACH",
+      "date": "2027-02-20",
+      "time": "00:08",
+      "regions": [
+        "world"
+      ],
+      "visibility": "見ごろは世界各地の夜間。最接近の瞬間に空に出ているかは観測地点による。",
+      "conditions": "最接近する夜の前後も見かけの大きさは大きく変わらない。円盤や模様を見るには望遠鏡が必要。",
+      "description": "火星と地球の距離がこの接近期で最小になる。2027年の接近では衝の約8時間後にあたる。",
+      "sourceName": "In-The-Sky.org",
+      "sourceUrl": "https://in-the-sky.org/news.php?id=20270220_12_100"
+    },
+    {
+      "id": "penumbral-lunar-eclipse-2027-02-20",
+      "title": "半影月食",
+      "type": "LUNAR_ECLIPSE",
+      "date": "2027-02-20",
+      "time": "23:12",
+      "regions": [
+        "JAPAN",
+        "EAST_ASIA",
+        "EUROPE",
+        "AFRICA",
+        "NORTH_AMERICA",
+        "SOUTH_AMERICA",
+        "OCEANIA",
+        "OTHER"
+      ],
+      "visibility": "南北アメリカ、ヨーロッパ、アフリカ、アジア、オーストラリア北部・西部などから食の一部または全部が見える。",
+      "conditions": "日本では21日の月没前に最初の浅い段階のみ見える地点がある。東京・札幌・福岡・那覇では最大食の時刻に月が地平線下にある。",
+      "description": "満月が地球の半影を通って淡く暗くなる。表示時刻は世界全体での最大食を分単位で示す。",
+      "sourceName": "Timeanddate",
+      "sourceUrl": "https://www.timeanddate.com/eclipse/lunar/2027-february-20"
+    },
+    {
+      "id": "jupiter-mars-appulse-2027",
+      "title": "木星と火星が接近",
+      "type": "PLANET_APPROACH",
+      "date": "2027-03-31",
+      "time": "05:22",
+      "regions": [
+        "world"
+      ],
+      "visibility": "地球からの見かけの接近。暗い時間帯に両天体が地平線の上にある地域で見られる。",
+      "conditions": "最接近の瞬間が日中なら、前後の夜に両天体を同じ空で探す。肉眼や広視野の双眼鏡で位置関係を確認できる。",
+      "description": "明るい木星と赤みを帯びた火星が空の上で近くに並ぶ。実際の惑星同士の距離とは異なる。",
+      "sourceName": "In-The-Sky.org",
+      "sourceUrl": "https://in-the-sky.org/news.php?id=20270331_15_100"
+    },
+    {
+      "id": "lyrids-2027",
+      "title": "4月こと座流星群の極大",
+      "type": "METEOR_PEAK",
+      "date": "2027-04-23",
+      "time": "01:40",
+      "regions": [
+        "JAPAN",
+        "EAST_ASIA",
+        "EUROPE",
+        "NORTH_AMERICA",
+        "OTHER"
+      ],
+      "visibility": "北半球が観察しやすい。放射点が空に高く上がる明け方が見ごろ。",
+      "conditions": "満月から数日後のため、月明かりで暗い流星が見えにくい。",
+      "description": "こと座付近から飛び出すように見える春の流星群。時刻はIMOの予報値。",
+      "sourceName": "国際流星機構（IMO）",
+      "sourceUrl": "https://www.imo.net/files/meteor-shower/cal2027.pdf"
+    },
+    {
+      "id": "eta-aquariids-2027",
+      "title": "みずがめ座η流星群の極大",
+      "type": "METEOR_PEAK",
+      "date": "2027-05-06",
+      "time": "09:00",
+      "regions": [
+        "world"
+      ],
+      "visibility": "南半球や低緯度で条件がよい。日本では明け方に放射点が低い東寄りの空に上がる。",
+      "conditions": "月明かりの影響は小さい。夜明け前に東側の地平線が開けた暗い場所を選ぶ。",
+      "description": "ハレー彗星の軌道にある粒子がもとになる。出現が多い時期には幅がある。",
+      "sourceName": "国際流星機構（IMO）",
+      "sourceUrl": "https://www.imo.net/files/meteor-shower/cal2027.pdf"
+    },
+    {
+      "id": "venus-saturn-conjunction-2027",
+      "title": "金星と土星が合",
+      "type": "CONJUNCTION",
+      "date": "2027-05-08",
+      "time": "00:08",
+      "regions": [
+        "world"
+      ],
+      "visibility": "日出前の空で両天体が上がる地域が対象。緯度によって薄明の中での観察しやすさが変わる。",
+      "conditions": "東の低空が開けた場所を選ぶ。金星の近くに見える土星は、空が明るくなる前に探す。",
+      "description": "地球から見た金星と土星の赤経がそろう。見かけの並びで、2惑星が実際に近づくわけではない。",
+      "sourceName": "In-The-Sky.org",
+      "sourceUrl": "https://in-the-sky.org/news.php?id=20270508_20_100"
+    },
+    {
+      "id": "grazing-penumbral-eclipse-2027-07-18",
+      "title": "半影をかすめる満月（予報）",
+      "type": "LUNAR_ECLIPSE",
+      "date": "2027-07-18",
+      "regions": [
+        "EAST_ASIA",
+        "AFRICA",
+        "OCEANIA",
+        "OTHER"
+      ],
+      "visibility": "NASAの計算上は東アフリカ、アジア、オーストラリア、太平洋の一部が範囲に入る。",
+      "conditions": "半影の境界付近を通るため、月が地平線の上にあっても肉眼で変化を確認するのは極めて難しい。",
+      "description": "NASAはごく浅い半影月食として掲載している。Timeanddateは食に至らない『Almost Lunar Eclipse』と分類しており、予報の扱いが分かれる。",
+      "sourceName": "NASA ゴダード宇宙飛行センター",
+      "sourceUrl": "https://eclipse.gsfc.nasa.gov/LEdecade/LEdecade2021.html"
+    },
+    {
+      "id": "southern-delta-aquariids-2027",
+      "title": "みずがめ座δ南流星群の極大",
+      "type": "METEOR_PEAK",
+      "date": "2027-07-31",
+      "regions": [
+        "world"
+      ],
+      "visibility": "南半球と低緯度で見やすい。北半球では放射点が低くなる。",
+      "conditions": "月明かりの影響が小さい。夜半以降、南寄りの空が広く見える暗い場所で待つ。",
+      "description": "みずがめ座の南側を放射点とする流星群。比較的暗い流星が多い。",
+      "sourceName": "国際流星機構（IMO）",
+      "sourceUrl": "https://www.imo.net/files/meteor-shower/cal2027.pdf"
+    },
+    {
+      "id": "total-solar-eclipse-2027-08-02",
+      "title": "皆既日食",
+      "type": "SOLAR_ECLIPSE",
+      "date": "2027-08-02",
+      "time": "10:06",
+      "regions": [
+        "EUROPE",
+        "AFRICA",
+        "OTHER"
+      ],
+      "visibility": "スペイン南部、北アフリカから中東などを通る細い帯の内側で皆既。周辺地域では部分日食。日本では見られない。",
+      "conditions": "部分食の間は日食観察用の適切な遮光具を使う。現地の食の時刻と皆既帯を事前に確認する。",
+      "description": "月が太陽の光球を完全に覆い、皆既帯では条件がよければコロナが見える。NASAの最大食の予報は10時06分38秒ごろ（UT）。",
+      "sourceName": "NASA ゴダード宇宙飛行センター",
+      "sourceUrl": "https://eclipse.gsfc.nasa.gov/SEpath/SEpath2001/SE2027Aug02Tpath.html"
+    },
+    {
+      "id": "perseids-2027",
+      "title": "ペルセウス座流星群の極大",
+      "type": "METEOR_PEAK",
+      "date": "2027-08-13",
+      "regions": [
+        "JAPAN",
+        "EAST_ASIA",
+        "EUROPE",
+        "NORTH_AMERICA",
+        "OTHER"
+      ],
+      "visibility": "北半球が観察しやすい。日本では予報の中心となる時間帯は夕方のため、その前後の夜間を候補にする。",
+      "conditions": "月が沈むころから明け方にかけて暗い空を探す。IMOの中心予報は08〜10時UTCだが、実際の活動には幅がある。",
+      "description": "スウィフト・タットル彗星が残した粒子に由来する、夏の代表的な流星群。",
+      "sourceName": "国際流星機構（IMO）",
+      "sourceUrl": "https://www.imo.net/files/meteor-shower/cal2027.pdf"
+    },
+    {
+      "id": "penumbral-lunar-eclipse-2027-08-17",
+      "title": "半影月食",
+      "type": "LUNAR_ECLIPSE",
+      "date": "2027-08-17",
+      "time": "07:13",
+      "regions": [
+        "EUROPE",
+        "AFRICA",
+        "NORTH_AMERICA",
+        "SOUTH_AMERICA",
+        "OCEANIA",
+        "OTHER"
+      ],
+      "visibility": "太平洋と南北アメリカを中心に、オーストラリアやヨーロッパ西部などの一部からも食の一部が見える。",
+      "conditions": "月が淡く陰るため、雲や低空のかすみがあると気づきにくい。地点ごとの月出・月入を確認する。",
+      "description": "満月が地球の半影を通過する。表示時刻は世界全体での最大食を分単位で示す。",
+      "sourceName": "Timeanddate",
+      "sourceUrl": "https://www.timeanddate.com/eclipse/lunar/2027-august-17"
+    },
+    {
+      "id": "saturn-opposition-2027",
+      "title": "土星が衝",
+      "type": "OPPOSITION",
+      "date": "2027-10-18",
+      "time": "00:27",
+      "regions": [
+        "world"
+      ],
+      "visibility": "各地の夜空で観察しやすい。地域により見える高さや時間帯は異なる。",
+      "conditions": "裸眼で探したあと、小型望遠鏡で環を観察できる。安定した大気と視界の開けた場所が望ましい。",
+      "description": "地球から見た土星が太陽とほぼ反対方向に来る。真夜中ごろに高くなる。",
+      "sourceName": "In-The-Sky.org",
+      "sourceUrl": "https://in-the-sky.org/news.php?id=20271018_12_100"
+    },
+    {
+      "id": "orionids-2027",
+      "title": "オリオン座流星群の極大",
+      "type": "METEOR_PEAK",
+      "date": "2027-10-22",
+      "regions": [
+        "world"
+      ],
+      "visibility": "南北両半球で観察できる。深夜から明け方にかけて放射点の高度が上がる。",
+      "conditions": "月明かりの影響を受けるため、月が建物や木に隠れる暗い場所で空の広い範囲を見渡す。",
+      "description": "ハレー彗星の粒子に由来する流星群。極大が広がったり複数の山を持ったりすることがある。",
+      "sourceName": "国際流星機構（IMO）",
+      "sourceUrl": "https://www.imo.net/files/meteor-shower/cal2027.pdf"
+    },
+    {
+      "id": "leonids-2027",
+      "title": "しし座流星群の極大",
+      "type": "METEOR_PEAK",
+      "date": "2027-11-18",
+      "time": "06:00",
+      "regions": [
+        "world"
+      ],
+      "visibility": "南北両半球で観察できる。放射点が上がる未明が中心。",
+      "conditions": "月明かりの影響を受けるため、月が建物や木に隠れる暗い場所で空の広い範囲を見渡す。",
+      "description": "テンペル・タットル彗星の軌道にある粒子がもとになる。時刻はIMOによる基準となる交差の予報。",
+      "sourceName": "国際流星機構（IMO）",
+      "sourceUrl": "https://www.imo.net/files/meteor-shower/cal2027.pdf"
+    },
+    {
+      "id": "geminids-2027",
+      "title": "ふたご座流星群の極大",
+      "type": "METEOR_PEAK",
+      "date": "2027-12-14",
+      "time": "20:00",
+      "regions": [
+        "world"
+      ],
+      "visibility": "北半球の中緯度以北で見やすい。南半球では放射点の高度と観察できる時間が限られる。",
+      "conditions": "満月に近く、暗い流星は月明かりに埋もれやすい。暗い場所で明るい流星を探す。",
+      "description": "活発な流星群だが、見える数は空の明るさで大きく変わる。時刻はIMOの中心予測。",
+      "sourceName": "国際流星機構（IMO）",
+      "sourceUrl": "https://www.imo.net/files/meteor-shower/cal2027.pdf"
+    },
+    {
+      "id": "ursids-2027",
+      "title": "こぐま座流星群の極大",
+      "type": "METEOR_PEAK",
+      "date": "2027-12-23",
+      "time": "04:00",
+      "regions": [
+        "JAPAN",
+        "EAST_ASIA",
+        "EUROPE",
+        "NORTH_AMERICA",
+        "OTHER"
+      ],
+      "visibility": "北半球向け。南半球の多くの地域では放射点が地平線より上がらない。",
+      "conditions": "予想極大に月明かりの影響が小さい。暗い場所で、夜明け前に高くなる北側の空を観察する。",
+      "description": "8P/タットル彗星に由来する小規模な流星群。実際の極大は予報値とずれることがある。",
+      "sourceName": "国際流星機構（IMO）",
+      "sourceUrl": "https://www.imo.net/files/meteor-shower/cal2027.pdf"
+    }
+  ]
+}

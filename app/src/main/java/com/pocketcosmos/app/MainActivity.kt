@@ -1,8 +1,11 @@
 package com.pocketcosmos.app
 
+import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.OpenableColumns
@@ -69,6 +72,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -92,10 +96,12 @@ private val pixel = FontFamily(Font(R.font.cosmos_pixel))
 class MainActivity : ComponentActivity() {
     private var pendingTrack: Job? = null
     private var sourceWidgetId by mutableStateOf<Int?>(null)
+    private var astronomyLaunch by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sourceWidgetId = intent.widgetId()
+        astronomyLaunch = intent.getBooleanExtra(EXTRA_OPEN_ASTRONOMY, false)
         enableEdgeToEdge()
         val repository = cosmosSettings()
         val widgetStore = widgetConfigs()
@@ -146,6 +152,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            fun changeAstronomyNotifications(enabled: Boolean) = update {
+                repository.setAstronomyNotifications(enabled)
+                AstronomyAlerts.sync(this@MainActivity, enabled)
+            }
+
+            val notificationPermission = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) changeAstronomyNotifications(true)
+                else error = "端末の通知の許可をオンにすると、天文イベントを通知できます。"
+            }
+
             LaunchedEffect(repository) {
                 try {
                     repository.initialize()
@@ -172,10 +190,30 @@ class MainActivity : ComponentActivity() {
                                     current,
                                     sourceWidgetId = sourceWidgetId,
                                     screenScroll = screenScroll,
+                                    astronomyLaunch = astronomyLaunch,
                                     onSpeed = { speed -> update { repository.setSpeed(speed) } },
                                     onPause = { update { repository.togglePaused() } },
                                     onInterval = { minutes -> update { repository.setInterval(minutes) } },
                                     onEventFrequency = { frequency -> update { repository.setEventFrequency(frequency) } },
+                                    onObservationRegion = { region ->
+                                        update {
+                                            repository.setObservationRegion(region)
+                                            if (current.astronomyNotificationsEnabled) {
+                                                AstronomyAlerts.checkSoon(this@MainActivity)
+                                            }
+                                        }
+                                    },
+                                    onAstronomyNotifications = { enabled ->
+                                        val requiresPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            ContextCompat.checkSelfPermission(
+                                                this@MainActivity, Manifest.permission.POST_NOTIFICATIONS
+                                            ) != PackageManager.PERMISSION_GRANTED
+                                        if (enabled && requiresPermission) {
+                                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            changeAstronomyNotifications(enabled)
+                                        }
+                                    },
                                     onExternalMusicEnabled = { enabled ->
                                         update { repository.setExternalMusicEnabled(enabled) }
                                     },
@@ -204,6 +242,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         sourceWidgetId = intent.widgetId()
+        astronomyLaunch = intent.getBooleanExtra(EXTRA_OPEN_ASTRONOMY, false)
     }
 
     private fun Intent.widgetId(): Int? = getIntExtra(
@@ -217,10 +256,13 @@ private fun Simulator(
     settings: CosmosSettings,
     sourceWidgetId: Int?,
     screenScroll: ScrollState,
+    astronomyLaunch: Boolean,
     onSpeed: (Int) -> Unit,
     onPause: () -> Unit,
     onInterval: (Int) -> Unit,
     onEventFrequency: (EventFrequency) -> Unit,
+    onObservationRegion: (ObservationRegion) -> Unit,
+    onAstronomyNotifications: (Boolean) -> Unit,
     onExternalMusicEnabled: (Boolean) -> Unit,
     onWidgetChange: (Int, (WidgetConfig) -> WidgetConfig) -> Unit,
     onChooseTrack: () -> Unit,
@@ -230,12 +272,22 @@ private fun Simulator(
     var selected by rememberSaveable { mutableStateOf(Planet.EARTH) }
     var focusHistory by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var stellarObject by rememberSaveable { mutableStateOf<StellarObject?>(null) }
+    var showStarMap by rememberSaveable { mutableStateOf(false) }
+    var showAstronomy by rememberSaveable(astronomyLaunch) { mutableStateOf(astronomyLaunch) }
     val focusId = focusHistory.lastOrNull()
     fun openFocus(id: String) {
         if (focusId != id) focusHistory = ArrayList(focusHistory + id)
     }
     val stellarOpen = stellarObject != null
-    LaunchedEffect(focusId, showSettings, stellarOpen) { screenScroll.scrollTo(0) }
+    LaunchedEffect(focusId, showSettings, stellarOpen, showStarMap, showAstronomy) { screenScroll.scrollTo(0) }
+    if (showAstronomy) {
+        AstronomyScreen(settings, onObservationRegion, onAstronomyNotifications) { showAstronomy = false }
+        return
+    }
+    if (showStarMap) {
+        StarMapScreen(onBack = { showStarMap = false })
+        return
+    }
     val body = focusId?.let(CelestialCatalog::find)
     if (body != null) {
         BodyFocusScreen(body, onSelect = { openFocus(it.id) }, onBack = {
@@ -277,6 +329,10 @@ private fun Simulator(
         TextButton(onClick = { showSettings = true }) { Text("ウィジェット設定") }
     }
     TextButton(onClick = { stellarObject = StellarObject.BLACK_HOLE }) { Text("恒星・ブラックホールを見る") }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { showStarMap = true }) { Text("星座マップ") }
+        TextButton(onClick = { showAstronomy = true }) { Text("実際の天文イベント") }
+    }
     MusicControls(
         externalEnabled = settings.externalMusicEnabled,
         onExternalMusicEnabled = onExternalMusicEnabled,

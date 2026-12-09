@@ -15,7 +15,8 @@ internal enum class WidgetMode(val label: String) {
     SOLAR_SYSTEM("太陽系"),
     PLANET_FOCUS("惑星フォーカス"),
     SPACESHIP_HUD("宇宙船HUD"),
-    STELLAR_OBJECTS("恒星・ブラックホール")
+    STELLAR_OBJECTS("恒星・ブラックホール"),
+    STAR_MAP("星座マップ")
 }
 
 internal enum class ClockPosition(val label: String) {
@@ -57,7 +58,11 @@ internal data class WidgetConfig(
     val showMode: Boolean = true,
     val showSpeed: Boolean = true,
     val starDensity: StarDensity = StarDensity.NORMAL,
-    val stellarObject: StellarObject = StellarObject.BLACK_HOLE
+    val stellarObject: StellarObject = StellarObject.BLACK_HOLE,
+    val constellation: Constellation = Constellation.ORION,
+    val showConstellationLines: Boolean = true,
+    val showStarNames: Boolean = false,
+    val showNextAstronomyEvent: Boolean = true
 )
 
 internal fun Context.widgetConfigs() = WidgetConfigStore(applicationContext.cosmosDataStore)
@@ -134,6 +139,10 @@ private class WidgetFields(id: Int) {
     private val speed = booleanPreferencesKey("${prefix}show_speed")
     private val stars = stringPreferencesKey("${prefix}star_density")
     private val stellar = stringPreferencesKey("${prefix}stellar_object")
+    private val constellation = stringPreferencesKey("${prefix}constellation")
+    private val lines = booleanPreferencesKey("${prefix}show_constellation_lines")
+    private val names = booleanPreferencesKey("${prefix}show_star_names")
+    private val nextEvent = booleanPreferencesKey("${prefix}show_next_astronomy_event")
 
     fun read(preferences: Preferences): WidgetConfig = WidgetConfig(
         mode = enumOrDefault(preferences[mode], defaultWidget.mode),
@@ -147,7 +156,11 @@ private class WidgetFields(id: Int) {
         showMode = preferences[showMode] ?: defaultWidget.showMode,
         showSpeed = preferences[speed] ?: defaultWidget.showSpeed,
         starDensity = enumOrDefault(preferences[stars], defaultWidget.starDensity),
-        stellarObject = enumOrDefault(preferences[stellar], defaultWidget.stellarObject)
+        stellarObject = enumOrDefault(preferences[stellar], defaultWidget.stellarObject),
+        constellation = enumOrDefault(preferences[constellation], defaultWidget.constellation),
+        showConstellationLines = preferences[lines] ?: defaultWidget.showConstellationLines,
+        showStarNames = preferences[names] ?: defaultWidget.showStarNames,
+        showNextAstronomyEvent = preferences[nextEvent] ?: defaultWidget.showNextAstronomyEvent
     )
 
     fun write(preferences: MutablePreferences, config: WidgetConfig) {
@@ -163,6 +176,10 @@ private class WidgetFields(id: Int) {
         preferences[speed] = config.showSpeed
         preferences[stars] = config.starDensity.name
         preferences[stellar] = config.stellarObject.name
+        preferences[constellation] = config.constellation.name
+        preferences[lines] = config.showConstellationLines
+        preferences[names] = config.showStarNames
+        preferences[nextEvent] = config.showNextAstronomyEvent
     }
 }
 

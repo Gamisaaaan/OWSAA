@@ -28,6 +28,6 @@ jobs:
       - run: ./gradlew assemblePreview
       - uses: actions/upload-artifact@v4
         with:
-          name: Pocket-Cosmos-Phase-2-preview
+          name: Pocket-Cosmos-Phase-3-preview
           path: app/build/outputs/apk/preview/app-preview.apk
           if-no-files-found: error

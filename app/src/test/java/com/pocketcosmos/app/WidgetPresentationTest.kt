@@ -43,5 +43,12 @@ class WidgetPresentationTest {
         assertFalse(WidgetConfig(mode = WidgetMode.PLANET_FOCUS).hasLivePlanets())
         assertFalse(WidgetConfig(mode = WidgetMode.SPACESHIP_HUD).hasLivePlanets())
         assertFalse(WidgetConfig(mode = WidgetMode.STELLAR_OBJECTS).hasLivePlanets())
+        assertFalse(WidgetConfig(mode = WidgetMode.STAR_MAP).hasLivePlanets())
+    }
+
+    @Test
+    fun astronomyLabelKeepsCountdownBeforeTheEventName() {
+        assertEquals("今日　皆既月食", astronomyEventLabel("皆既月食", 0))
+        assertEquals("あと3日　ふたご座流星群", astronomyEventLabel("ふたご座流星群", 3))
     }
 }
